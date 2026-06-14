@@ -30,6 +30,12 @@ secrets/
 local_blobstore/
 *.sqlite3
 
+# Java / Maven
+target/
+*.class
+.mvn/
+!.mvn/wrapper/maven-wrapper.properties
+
 # Node (frontend, later)
 node_modules/
 .next/
