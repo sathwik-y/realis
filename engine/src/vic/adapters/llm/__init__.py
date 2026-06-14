@@ -9,7 +9,7 @@ def get_llm(settings: Settings | None = None) -> LLMClient:
         from .gemini import GeminiLLMClient
 
         return GeminiLLMClient(
-            api_key=s.gemini_api_key,
+            api_keys=s.gemini_key_list(),
             model_smart=s.llm_model_smart,
             model_fast=s.llm_model_fast,
         )

@@ -38,8 +38,13 @@ class Settings(BaseSettings):
     # --- LLM ---
     llm_provider: Literal["fake", "gemini"] = "fake"
     gemini_api_key: str = ""
+    gemini_api_keys: str = ""  # optional comma-separated list for rotation across keys
     llm_model_smart: str = "gemini-2.5-pro"
     llm_model_fast: str = "gemini-2.5-flash"
+
+    def gemini_key_list(self) -> list[str]:
+        raw = self.gemini_api_keys or self.gemini_api_key
+        return [k.strip() for k in raw.split(",") if k.strip()]
 
     # --- Embeddings ---
     embedding_provider: Literal["fake", "gemini"] = "fake"

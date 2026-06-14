@@ -1,0 +1,154 @@
+"""RunOrchestrator — drives a real run and persists everything: crawl → infer → probe → verify
+→ emit, writing documents, the verified spec, endpoints, probe results, findings, and artifacts
+to Postgres + the blob store, updating run status throughout.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from ..adapters.blobstore.base import BlobStore
+from ..core.budget import Budget
+from ..core.clock import utcnow
+from ..crawler import CrawlConfig, CrawlService, PlaywrightBrowser, RobotsPolicy
+from ..crawler.models import DEFAULT_USER_AGENT
+from ..db import models as m
+from ..runner.pipeline import Pipeline, PipelineResult
+
+_log = logging.getLogger("vic.runner")
+
+
+class RunOrchestrator:
+    def __init__(self, *, session_factory, blobstore: BlobStore, pipeline: Pipeline) -> None:
+        self._sf = session_factory
+        self._blob = blobstore
+        self._pipeline = pipeline
+
+    async def execute(self, run_id) -> None:
+        async with self._sf() as session:
+            run = await session.get(m.Run, run_id)
+            vendor = await session.get(m.Vendor, run.vendor_id)
+            budget = Budget(
+                max_usd=float(run.max_usd) if run.max_usd is not None else None,
+                max_probes=run.max_probes,
+            )
+            try:
+                run.status, run.started_at = "CRAWLING", utcnow()
+                await session.commit()
+
+                crawl = await self._crawl(vendor, run_id)
+                await self._persist_documents(session, vendor.id, run_id, crawl)
+
+                run.status = "PROBING"
+                await session.commit()
+                result = await self._pipeline.run(
+                    vendor_name=vendor.name,
+                    base_url=vendor.sandbox_base_url or "",
+                    documents=crawl.documents,
+                    auth_type=vendor.auth_type,
+                    allowed_hosts=self._hosts(vendor),
+                    budget=budget,
+                    run_id=run_id,
+                )
+
+                run.status = "EMITTING"
+                await session.commit()
+                await self._persist_results(session, vendor.id, run_id, result)
+
+                run.status = "COMPLETED"
+                run.completed_at = utcnow()
+                run.cost_actual_usd = budget.spent_usd
+                run.cost_breakdown = budget.breakdown()
+                await session.commit()
+                _log.info("run %s COMPLETED: %d findings", run_id,
+                          len(result.verification.findings))
+            except Exception as e:  # noqa: BLE001
+                _log.exception("run %s failed", run_id)
+                run.status, run.error, run.completed_at = "FAILED", str(e)[:500], utcnow()
+                await session.commit()
+                raise
+
+    async def _crawl(self, vendor, run_id):
+        config = CrawlConfig(docs_url=vendor.docs_url, max_depth=0, rate_limit_rps=2, max_pages=2)
+        robots = RobotsPolicy(user_agent=DEFAULT_USER_AGENT, rate_limit_rps=config.rate_limit_rps)
+        async with PlaywrightBrowser(user_agent=DEFAULT_USER_AGENT) as browser:
+            crawler = CrawlService(browser=browser, robots=robots, blobstore=self._blob)
+            return await crawler.crawl(vendor_id=vendor.id, run_id=run_id, config=config)
+
+    @staticmethod
+    def _hosts(vendor) -> set[str]:
+        from urllib.parse import urlparse
+        hosts = set()
+        for url in (vendor.sandbox_base_url, vendor.prod_base_url):
+            if url:
+                hosts.add(urlparse(url).netloc)
+        return hosts
+
+    async def _persist_documents(self, session, vendor_id, run_id, crawl) -> None:
+        for d in crawl.documents:
+            session.add(m.Document(
+                id=d.document_id, vendor_id=vendor_id, run_id=run_id, url=d.url,
+                content_hash=d.content_hash, s3_key_html=d.s3_key_html,
+                s3_key_screenshot=d.s3_key_screenshot, crawl_pass=d.crawl_pass,
+            ))
+        await session.commit()
+
+    async def _persist_results(self, session, vendor_id, run_id, result: PipelineResult) -> None:
+        session.add(m.InferredSpec(run_id=run_id, payload=result.inferred.spec))
+
+        endpoint_ids: dict[str, object] = {}
+        for ep in result.inferred.endpoints:
+            status = result.verification.endpoint_status.get(ep.key, {})
+            row = m.Endpoint(
+                vendor_id=vendor_id, method=ep.method, path=ep.path,
+                unique_key=f"{vendor_id}|{ep.method}|{ep.path}",
+                safety_class=result.probe_results.get(ep.key).safety_class
+                if ep.key in result.probe_results else None,
+                verified_confidence=status.get("confidence"),
+                status=status.get("status"), last_verified_at=utcnow(),
+            )
+            session.add(row)
+            await session.flush()
+            endpoint_ids[ep.key] = row.id
+
+        probe_id_by_hash: dict[str, object] = {}
+        for key, pr in result.probe_results.items():
+            for rec in pr.records:
+                row = m.ProbeResult(
+                    run_id=run_id, endpoint_id=endpoint_ids[key],
+                    attempt_number=rec.attempt_number, request=rec.request, response=rec.response,
+                    latency_ms=rec.latency_ms, outcome=rec.outcome,
+                    prev_entry_hash=rec.prev_entry_hash, entry_hash=rec.entry_hash,
+                    cassette_s3_key=rec.cassette_s3_key,
+                )
+                session.add(row)
+                await session.flush()
+                probe_id_by_hash[rec.entry_hash] = row.id
+
+        for f in result.verification.findings:
+            session.add(m.Finding(
+                run_id=run_id, endpoint_id=endpoint_ids.get(f.endpoint_key),
+                severity=f.severity, claim_in_docs=f.claim_in_docs,
+                observed_reality=f.observed_reality, suggested_correction=f.suggested_correction,
+                llm_explanation=f.llm_explanation, confirmed=f.confirmed,
+                adversarial_votes=f.adversarial_votes,
+                observed_reality_probe_ids=[
+                    probe_id_by_hash[h] for h in f.probe_entry_hashes if h in probe_id_by_hash
+                ],
+            ))
+
+        for artifact in result.emission.artifacts:
+            for relpath, content in artifact.files.items():
+                data = content if isinstance(content, bytes) else str(content).encode("utf-8")
+                self._blob.put(f"artifacts/{run_id}/{relpath}", data)
+            session.add(m.GeneratedArtifact(
+                run_id=run_id, artifact_type=artifact.type,
+                s3_key=f"artifacts/{run_id}/", version_tag="0.1.0",
+            ))
+        self._blob.put(f"artifacts/{run_id}/bundle.zip", result.emission.zip_bytes,
+                       "application/zip")
+        session.add(m.GeneratedArtifact(
+            run_id=run_id, artifact_type="ZIP_BUNDLE",
+            s3_key=f"artifacts/{run_id}/bundle.zip", version_tag="0.1.0",
+        ))
+        await session.commit()

@@ -64,6 +64,7 @@ class Pipeline:
         budget: Budget,
         policy_of: Callable | None = None,
         run_id=None,
+        adversarial_n: int = 1,
     ) -> PipelineResult:
         run_id = run_id or uuid.uuid4()
 
@@ -74,8 +75,9 @@ class Pipeline:
 
         self._progress("PROBING")
         executor = ProbeExecutor(allowed_hosts=allowed_hosts, transport=transport)
+        # Heuristic-only safety (llm=None) — fewer LLM calls; LLM can only tighten anyway.
         prober = ProbeOrchestrator(
-            executor=executor, base_url=base_url, blobstore=self._blob, llm=self._llm
+            executor=executor, base_url=base_url, blobstore=self._blob, llm=None
         )
         results = await prober.probe_run(
             endpoints=inferred.endpoints, auth_type=auth_type, credential=credential,
@@ -86,7 +88,7 @@ class Pipeline:
         self._progress("VERIFYING")
         verification = await self._verifier.verify(
             inferred_spec=inferred.spec, endpoints=inferred.endpoints,
-            probe_results=probe_results, budget=budget,
+            probe_results=probe_results, budget=budget, adversarial_n=adversarial_n,
         )
 
         self._progress("EMITTING")
