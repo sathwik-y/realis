@@ -1,0 +1,13 @@
+# Keep the build context small — don't ship local build output to the daemon.
+**/.venv/
+**/target/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+**/.mypy_cache/
+**/node_modules/
+**/.next/
+.git/
+docs/
+*.log
+.env
