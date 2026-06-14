@@ -1,8 +1,8 @@
 package dev.vic.queue;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.vic.config.AppProperties;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.Map;
 import org.springframework.data.redis.connection.stream.RecordId;
@@ -36,7 +36,7 @@ public class JobQueue {
         String body;
         try {
             body = mapper.writeValueAsString(envelope);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("could not serialize job " + type, e);
         }
         RecordId id = redis.opsForStream()
