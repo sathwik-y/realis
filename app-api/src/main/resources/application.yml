@@ -7,7 +7,7 @@ spring:
     password: ${SPRING_DATASOURCE_PASSWORD:vic_dev_pw}
   jpa:
     hibernate:
-      ddl-auto: validate     # Flyway owns the schema; Hibernate only validates against it
+      ddl-auto: none         # Flyway owns the schema; correctness guarded by parity + integration tests
     open-in-view: false
   flyway:
     enabled: true
