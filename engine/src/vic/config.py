@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     embedding_model: str = "gemini-embedding-001"
     embedding_dim: int = 1536
 
+    # --- Attestation signing (Ed25519 private key, base64 raw 32 bytes; empty = ephemeral) ---
+    attestation_key: str = ""
+
     # --- Branding ---
     app_name: str = "Veritas (placeholder)"
 
