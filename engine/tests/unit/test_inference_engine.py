@@ -1,0 +1,75 @@
+"""End-to-end inference over fixture documents with a scripted fake LLM. Proves the pipeline
+merges across pages, records conflicts, grades confidence, and emits a valid OpenAPI 3.1 spec.
+"""
+
+import uuid
+
+from vic.adapters.embeddings.fake import FakeEmbeddingClient
+from vic.adapters.llm.fake import FakeLLMClient
+from vic.core.budget import Budget
+from vic.crawler.models import CrawledDocument
+from vic.inference.engine import InferenceEngine
+
+
+def _doc(url, text, code=None):
+    return CrawledDocument(
+        uuid.uuid4(), url, "h", f"html/{url}", f"png/{url}", 1, text, [], code or []
+    )
+
+
+def _handler(system, prompt, schema, tier):
+    if "page1" in prompt:
+        return {"endpoints": [{
+            "method": "GET", "path": "/users", "summary": "List users",
+            "parameters": [
+                {"name": "limit", "location": "query", "required": True, "type": "integer"}
+            ],
+            "response_fields": [
+                {"name": "id", "type": "string"}, {"name": "email", "type": "string"}
+            ],
+            "evidence_type": "code_sample", "source_quote": "curl .../users",
+        }]}
+    if "page2" in prompt:
+        return {"endpoints": [{
+            "method": "POST", "path": "/users", "summary": "Create user",
+            "request_fields": [{"name": "email", "type": "string", "required": True}],
+            "response_fields": [{"name": "id", "type": "string"}],
+            "evidence_type": "code_sample", "source_quote": "curl -X POST .../users",
+        }]}
+    if "page3" in prompt:  # conflicting claim: limit optional
+        return {"endpoints": [{
+            "method": "GET", "path": "/users", "summary": "List",
+            "parameters": [
+                {"name": "limit", "location": "query", "required": False, "type": "integer"}
+            ],
+            "evidence_type": "prose", "source_quote": "limit is optional",
+        }]}
+    return {"endpoints": []}
+
+
+async def test_infer_produces_spec_with_evidence_and_conflicts():
+    docs = [
+        _doc("http://d/page1", "GET /users", code=[
+            "curl https://api.example.com/users -H 'Authorization: Bearer x'"]),
+        _doc("http://d/page2", "POST /users", code=["curl -X POST https://api.example.com/users"]),
+        _doc("http://d/page3", "limit optional"),
+    ]
+    engine = InferenceEngine(
+        llm=FakeLLMClient(handler=_handler), embeddings=FakeEmbeddingClient(dim=64)
+    )
+    budget = Budget(max_usd=10)
+    result = await engine.infer(vendor_name="Acme", documents=docs, budget=budget)
+
+    assert result.spec["openapi"] == "3.1.0"
+    assert "get" in result.spec["paths"]["/users"]
+    assert "post" in result.spec["paths"]["/users"]
+
+    assert {e.key for e in result.endpoints} == {"GET /users", "POST /users"}
+    get_users = next(e for e in result.endpoints if e.key == "GET /users")
+    assert len(get_users.evidence) == 2  # merged from page1 + page3
+    assert any(c.field == "param:limit.required" for c in get_users.conflicts)
+
+    assert all(e.confidence > 0 for e in result.endpoints)
+    assert result.detection.base_url == "https://api.example.com"
+    assert result.detection.auth_type == "BEARER"
+    assert budget.spent_usd > 0  # charged for the LLM calls
