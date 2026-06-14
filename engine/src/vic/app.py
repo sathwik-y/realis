@@ -1,0 +1,72 @@
+"""Engine HTTP app. One process serves /health and runs the queue-consume loop in its lifespan.
+
+The handler registry grows as later phases add job types (RUN_PIPELINE, REPROBE_ENDPOINT, ...).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from sqlalchemy import text
+
+from .adapters.blobstore import get_blobstore
+from .adapters.jobqueue import get_jobqueue
+from .config import Settings, get_settings
+from .db import get_engine
+from .jobs.ping import handle_ping
+from .worker import Handler, Worker
+
+logging.basicConfig(level=logging.INFO)
+_log = logging.getLogger("vic.app")
+
+
+def build_handlers(settings: Settings) -> dict[str, Handler]:
+    return {"PING": functools.partial(handle_ping, settings=settings)}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    try:
+        await asyncio.to_thread(get_blobstore(settings).ensure_bucket)
+    except Exception:
+        _log.exception("could not ensure blob bucket (continuing)")
+
+    queue = get_jobqueue(settings)
+    worker = Worker(queue, build_handlers(settings), settings.poll_block_ms)
+    task = asyncio.create_task(worker.run_forever())
+    app.state.worker = worker
+    try:
+        yield
+    finally:
+        worker.stop()
+        try:
+            await asyncio.wait_for(task, timeout=10)
+        except (TimeoutError, asyncio.TimeoutError):
+            task.cancel()
+        await queue.close()
+
+
+app = FastAPI(title="vic-engine", lifespan=lifespan)
+
+
+@app.get("/health")
+async def health() -> dict:
+    return {"status": "ok", "service": "engine", "app": get_settings().app_name}
+
+
+@app.get("/ready")
+async def ready() -> dict:
+    checks: dict[str, str] = {}
+    try:
+        async with get_engine().connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        checks["db"] = "ok"
+    except Exception as e:  # noqa: BLE001 — readiness reports, never raises
+        checks["db"] = f"error: {type(e).__name__}"
+    ok = all(v == "ok" for v in checks.values())
+    return {"status": "ok" if ok else "degraded", "checks": checks}
