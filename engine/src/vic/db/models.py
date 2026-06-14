@@ -28,7 +28,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
 
-_PK = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+
+def _pk() -> Mapped[uuid.UUID]:
+    return mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
 
 
 def _ts(**kw) -> Mapped[datetime.datetime]:
@@ -37,7 +41,7 @@ def _ts(**kw) -> Mapped[datetime.datetime]:
 
 class User(Base):
     __tablename__ = "users"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     email: Mapped[str] = mapped_column(Text, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
     plan: Mapped[str] = mapped_column(Text, server_default=text("'FREE'"))
@@ -46,7 +50,7 @@ class User(Base):
 
 class Vendor(Base):
     __tablename__ = "vendors"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(Text)
     docs_url: Mapped[str] = mapped_column(Text)
@@ -60,7 +64,7 @@ class Vendor(Base):
 
 class Run(Base):
     __tablename__ = "runs"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     vendor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vendors.id", ondelete="CASCADE"))
     status: Mapped[str] = mapped_column(Text, server_default=text("'PENDING_CONFIRM'"))
     trigger: Mapped[str] = mapped_column(Text, server_default=text("'MANUAL'"))
@@ -78,7 +82,7 @@ class Run(Base):
 
 class Document(Base):
     __tablename__ = "documents"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     vendor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vendors.id", ondelete="CASCADE"))
     run_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("runs.id", ondelete="SET NULL"), nullable=True
@@ -93,7 +97,7 @@ class Document(Base):
 
 class Endpoint(Base):
     __tablename__ = "endpoints"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     vendor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vendors.id", ondelete="CASCADE"))
     method: Mapped[str] = mapped_column(Text)
     path: Mapped[str] = mapped_column(Text)
@@ -108,7 +112,7 @@ class Endpoint(Base):
 
 class EndpointEvidence(Base):
     __tablename__ = "endpoint_evidence"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     endpoint_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("endpoints.id", ondelete="CASCADE"))
     evidence_type: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_document_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -120,7 +124,7 @@ class EndpointEvidence(Base):
 
 class InferredSpec(Base):
     __tablename__ = "inferred_specs"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
     payload: Mapped[dict] = mapped_column(JSONB)
     created_at: Mapped[datetime.datetime] = _ts(server_default=func.now())
@@ -128,7 +132,7 @@ class InferredSpec(Base):
 
 class ProbeResult(Base):
     __tablename__ = "probe_results"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
     endpoint_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("endpoints.id", ondelete="CASCADE"))
     attempt_number: Mapped[int] = mapped_column(Integer, server_default=text("1"))
@@ -145,7 +149,7 @@ class ProbeResult(Base):
 
 class Finding(Base):
     __tablename__ = "findings"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
     endpoint_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("endpoints.id", ondelete="CASCADE"))
     severity: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -169,7 +173,7 @@ class Finding(Base):
 
 class PublicFinding(Base):
     __tablename__ = "public_findings"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     source_finding_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("findings.id", ondelete="CASCADE")
     )
@@ -192,7 +196,7 @@ class PublicFinding(Base):
 
 class DriftEvent(Base):
     __tablename__ = "drift_events"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     vendor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vendors.id", ondelete="CASCADE"))
     endpoint_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("endpoints.id", ondelete="SET NULL"), nullable=True
@@ -213,7 +217,7 @@ class DriftEvent(Base):
 
 class GeneratedArtifact(Base):
     __tablename__ = "generated_artifacts"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
     artifact_type: Mapped[str | None] = mapped_column(Text, nullable=True)
     s3_key: Mapped[str] = mapped_column(Text)
@@ -223,7 +227,7 @@ class GeneratedArtifact(Base):
 
 class SandboxCredential(Base):
     __tablename__ = "sandbox_credentials"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     vendor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("vendors.id", ondelete="CASCADE"))
     encrypted_payload: Mapped[bytes] = mapped_column(LargeBinary)
     kms_key_id: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -233,7 +237,7 @@ class SandboxCredential(Base):
 
 class CalibrationSample(Base):
     __tablename__ = "calibration_samples"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     run_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("runs.id", ondelete="CASCADE"), nullable=True
     )
@@ -247,7 +251,7 @@ class CalibrationSample(Base):
 
 class CalibrationModel(Base):
     __tablename__ = "calibration_models"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     fitted_params: Mapped[dict] = mapped_column(JSONB)
     n_samples: Mapped[int] = mapped_column(Integer)
     active: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
@@ -256,7 +260,7 @@ class CalibrationModel(Base):
 
 class Attestation(Base):
     __tablename__ = "attestations"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     finding_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("findings.id", ondelete="CASCADE"))
     manifest: Mapped[dict] = mapped_column(JSONB)
     signature: Mapped[str] = mapped_column(Text)
@@ -267,7 +271,7 @@ class Attestation(Base):
 
 class ApiToken(Base):
     __tablename__ = "api_tokens"
-    id: Mapped[uuid.UUID] = _PK
+    id: Mapped[uuid.UUID] = _pk()
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     token_hash: Mapped[str] = mapped_column(Text, unique=True)
     name: Mapped[str | None] = mapped_column(Text, nullable=True)
