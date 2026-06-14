@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.uv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+!tests/**/*.key
+secrets/
+
+# Local data / artifacts
+/data/
+/var/
+local_blobstore/
+*.sqlite3
+
+# Node (frontend, later)
+node_modules/
+.next/
+out/
+
+# Playwright
+/playwright-report/
+/test-results/
+.cache/ms-playwright/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
