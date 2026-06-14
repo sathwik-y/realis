@@ -1,0 +1,58 @@
+"""Runtime configuration, read from environment variables.
+
+Every cloud touchpoint is selected here so the rest of the code never branches on environment.
+Defaults are the local docker-compose stack.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # --- Database ---
+    database_url: str = "postgresql+asyncpg://vic:vic_dev_pw@localhost:5432/vic"
+
+    # --- Queue ---
+    redis_url: str = "redis://localhost:6379/0"
+    queue_stream: str = "vic:jobs"
+    queue_group: str = "engine"
+    queue_consumer: str = "engine-1"
+
+    # --- Object storage (S3 / MinIO) ---
+    s3_endpoint: str = "http://localhost:9000"
+    s3_region: str = "us-east-1"
+    s3_access_key: str = "minioadmin"
+    s3_secret_key: str = "minioadmin"
+    s3_bucket: str = "vic-artifacts"
+
+    # --- Crypto ---
+    master_key: str = ""  # base64 of 32 bytes; required for credential decryption
+
+    # --- LLM ---
+    llm_provider: Literal["fake", "gemini"] = "fake"
+    gemini_api_key: str = ""
+    llm_model_smart: str = "gemini-2.5-pro"
+    llm_model_fast: str = "gemini-2.5-flash"
+
+    # --- Embeddings ---
+    embedding_provider: Literal["fake", "gemini"] = "fake"
+    embedding_model: str = "gemini-embedding-001"
+    embedding_dim: int = 1536
+
+    # --- Branding ---
+    app_name: str = "Veritas (placeholder)"
+
+    # --- Worker ---
+    poll_block_ms: int = Field(default=5000, description="Redis Streams blocking read timeout")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
