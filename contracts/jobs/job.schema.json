@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vic.dev/contracts/jobs/job.schema.json",
+  "title": "Job message envelope",
+  "type": "object",
+  "required": ["type", "version", "payload", "enqueued_at"],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": ["PING", "RUN_PIPELINE", "REPROBE_ENDPOINT", "SCHEDULED_RERUN", "PUBLISH_FINDING"]
+    },
+    "version": { "type": "integer", "const": 1 },
+    "enqueued_at": { "type": "string", "format": "date-time" },
+    "payload": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "PING" } } },
+      "then": { "properties": { "payload": {
+        "required": ["nonce"],
+        "properties": { "nonce": { "type": "string" } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "RUN_PIPELINE" } } },
+      "then": { "properties": { "payload": {
+        "required": ["run_id"],
+        "properties": { "run_id": { "type": "string", "format": "uuid" } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "REPROBE_ENDPOINT" } } },
+      "then": { "properties": { "payload": {
+        "required": ["run_id", "endpoint_id"],
+        "properties": {
+          "run_id": { "type": "string", "format": "uuid" },
+          "endpoint_id": { "type": "string", "format": "uuid" } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "SCHEDULED_RERUN" } } },
+      "then": { "properties": { "payload": {
+        "required": ["vendor_id"],
+        "properties": { "vendor_id": { "type": "string", "format": "uuid" } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "PUBLISH_FINDING" } } },
+      "then": { "properties": { "payload": {
+        "required": ["finding_id"],
+        "properties": { "finding_id": { "type": "string", "format": "uuid" } } } } }
+    }
+  ]
+}
