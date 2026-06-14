@@ -1,0 +1,72 @@
+"""Build an OpenAPI 3.1 spec from inferred endpoints, annotated with x-veritas metadata."""
+
+from __future__ import annotations
+
+from .models import DetectionResult, FieldCandidate, InferredEndpoint
+
+
+def _response_schema(fields: list[FieldCandidate]) -> dict:
+    props = {}
+    for f in fields:
+        # OpenAPI 3.1 nullability via a type array.
+        props[f.name] = {"type": [f.type, "null"]} if f.nullable else {"type": f.type}
+    return {"type": "object", "properties": props} if props else {"type": "object"}
+
+
+def _request_schema(fields: list[FieldCandidate]) -> dict:
+    props = {f.name: {"type": f.type} for f in fields}
+    required = [f.name for f in fields if f.required]
+    schema: dict = {"type": "object", "properties": props}
+    if required:
+        schema["required"] = required
+    return schema
+
+
+def build_openapi(
+    vendor_name: str, endpoints: list[InferredEndpoint], detection: DetectionResult
+) -> dict:
+    paths: dict[str, dict] = {}
+    for ep in endpoints:
+        operation: dict = {
+            "summary": ep.summary,
+            "x-veritas": {
+                "confidence": ep.confidence,
+                "status": "DOCS_ONLY",
+                "conflicts": [c.field for c in ep.conflicts],
+            },
+        }
+        if ep.parameters:
+            operation["parameters"] = [
+                {
+                    "name": p.name,
+                    "in": p.location,
+                    "required": p.required,
+                    "schema": {"type": p.type},
+                    "description": p.description,
+                }
+                for p in ep.parameters
+            ]
+        if ep.request_fields:
+            operation["requestBody"] = {
+                "content": {"application/json": {"schema": _request_schema(ep.request_fields)}}
+            }
+        operation["responses"] = {
+            "200": {
+                "description": "OK",
+                "content": {"application/json": {"schema": _response_schema(ep.response_fields)}},
+            }
+        }
+        paths.setdefault(ep.path, {})[ep.method.lower()] = operation
+
+    return {
+        "openapi": "3.1.0",
+        "info": {"title": vendor_name, "version": "0.0.0-inferred"},
+        "servers": [{"url": detection.base_url}] if detection.base_url else [],
+        "paths": paths,
+        "components": {"schemas": {}},
+        "x-veritas-detection": {
+            "auth_type": detection.auth_type,
+            "sandbox_url": detection.sandbox_url,
+            "rate_limits": detection.rate_limits,
+        },
+    }
