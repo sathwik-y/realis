@@ -9,4 +9,6 @@ public interface VendorRepository extends JpaRepository<Vendor, UUID> {
     List<Vendor> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
 
     Optional<Vendor> findByIdAndUserId(UUID id, UUID userId);
+
+    List<Vendor> findByScheduleCronIsNotNull();
 }

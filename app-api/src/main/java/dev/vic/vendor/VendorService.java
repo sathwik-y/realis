@@ -1,9 +1,11 @@
 package dev.vic.vendor;
 
+import dev.vic.error.ApiExceptions.ConflictException;
 import dev.vic.error.ApiExceptions.NotFoundException;
 import dev.vic.vendor.dto.CreateVendorRequest;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +40,20 @@ public class VendorService {
     public Vendor getOwned(UUID userId, UUID vendorId) {
         return vendors.findByIdAndUserId(vendorId, userId)
                 .orElseThrow(() -> new NotFoundException("vendor not found"));
+    }
+
+    @Transactional
+    public Vendor setSchedule(UUID userId, UUID vendorId, String cron) {
+        Vendor v = getOwned(userId, vendorId);
+        if (cron != null && !cron.isBlank()) {
+            if (!CronExpression.isValidExpression(cron)) {
+                throw new ConflictException("invalid cron expression");
+            }
+            v.setScheduleCron(cron);
+        } else {
+            v.setScheduleCron(null);
+        }
+        return vendors.save(v);
     }
 
     @Transactional
