@@ -18,6 +18,7 @@ from .adapters.jobqueue import get_jobqueue
 from .config import Settings, get_settings
 from .db import get_engine
 from .jobs.ping import handle_ping
+from .jobs.run_pipeline import handle_run_pipeline
 from .worker import Handler, Worker
 
 logging.basicConfig(level=logging.INFO)
@@ -25,7 +26,10 @@ _log = logging.getLogger("vic.app")
 
 
 def build_handlers(settings: Settings) -> dict[str, Handler]:
-    return {"PING": functools.partial(handle_ping, settings=settings)}
+    return {
+        "PING": functools.partial(handle_ping, settings=settings),
+        "RUN_PIPELINE": functools.partial(handle_run_pipeline, settings=settings),
+    }
 
 
 @asynccontextmanager
