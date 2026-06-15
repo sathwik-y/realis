@@ -1,7 +1,10 @@
-"""Real end-to-end run against a live API (default: jsonplaceholder). Seeds a vendor + run,
-drives the RunOrchestrator (real crawl + real Gemini + real probe), and prints a summary.
+"""Real end-to-end run against a live API. Seeds a vendor + run, drives the RunOrchestrator
+(real crawl + real Gemini + real probe), and prints a summary.
 
-Run from the repo root so .env loads:  engine/.venv/Scripts/python engine/scripts/real_run.py
+Run from the repo root so .env loads:
+  engine/.venv/Scripts/python engine/scripts/real_run.py [name] [docs_url] [base_url]
+
+Defaults to jsonplaceholder; pass a quirkier API to surface a real docs-vs-reality finding.
 """
 
 import asyncio
@@ -21,12 +24,14 @@ from vic.runner.orchestrator import RunOrchestrator  # noqa: E402
 from vic.runner.pipeline import Pipeline  # noqa: E402
 from vic.verify.verifier import Verifier  # noqa: E402
 
-DOCS_URL = "https://jsonplaceholder.typicode.com/"
-BASE_URL = "https://jsonplaceholder.typicode.com"
+NAME = sys.argv[1] if len(sys.argv) > 1 else "JSONPlaceholder"
+DOCS_URL = sys.argv[2] if len(sys.argv) > 2 else "https://jsonplaceholder.typicode.com/"
+BASE_URL = sys.argv[3] if len(sys.argv) > 3 else "https://jsonplaceholder.typicode.com"
 
 
 async def main() -> None:
     s = get_settings()
+    print(f"target={NAME} docs={DOCS_URL} base={BASE_URL}")
     print(f"LLM provider={s.llm_provider} models={s.llm_model_smart} keys={len(s.gemini_key_list())}")
     sf = get_sessionmaker()
     blob = get_blobstore(s)
@@ -44,7 +49,7 @@ async def main() -> None:
         user = m.User(email=f"realrun-{__import__('uuid').uuid4()}@vic.dev", password_hash="x")
         session.add(user)
         await session.flush()
-        vendor = m.Vendor(user_id=user.id, name="JSONPlaceholder", docs_url=DOCS_URL,
+        vendor = m.Vendor(user_id=user.id, name=NAME, docs_url=DOCS_URL,
                           sandbox_base_url=BASE_URL, auth_type="UNKNOWN")
         session.add(vendor)
         await session.flush()
