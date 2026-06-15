@@ -82,6 +82,14 @@ async def internal_verify_attestation(files: dict) -> dict:
     return {"valid": verify_attestation_files(files)}
 
 
+@app.post("/internal/presign")
+async def internal_presign(payload: dict) -> dict:
+    """Presign a blob GET so the control plane can hand the browser a direct download URL."""
+    s = get_settings()
+    url = get_blobstore(s).presign_get(payload["key"], int(payload.get("expires_s", 3600)))
+    return {"url": url}
+
+
 @app.get("/ready")
 async def ready() -> dict:
     checks: dict[str, str] = {}
