@@ -14,10 +14,12 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from .adapters.blobstore import get_blobstore
+from .adapters.embeddings import get_embeddings
 from .adapters.jobqueue import get_jobqueue
 from .config import Settings, get_settings
 from .db import get_engine
 from .jobs.ping import handle_ping
+from .jobs.publish_finding import handle_publish_finding
 from .jobs.run_pipeline import handle_run_pipeline, handle_scheduled_rerun
 from .worker import Handler, Worker
 
@@ -30,6 +32,7 @@ def build_handlers(settings: Settings) -> dict[str, Handler]:
         "PING": functools.partial(handle_ping, settings=settings),
         "RUN_PIPELINE": functools.partial(handle_run_pipeline, settings=settings),
         "SCHEDULED_RERUN": functools.partial(handle_scheduled_rerun, settings=settings),
+        "PUBLISH_FINDING": functools.partial(handle_publish_finding, settings=settings),
     }
 
 
@@ -62,6 +65,13 @@ app = FastAPI(title="vic-engine", lifespan=lifespan)
 @app.get("/health")
 async def health() -> dict:
     return {"status": "ok", "service": "engine", "app": get_settings().app_name}
+
+
+@app.post("/internal/embed")
+async def internal_embed(payload: dict) -> dict:
+    """Embed a query string for the control plane's semantic search (Java never calls an LLM)."""
+    vec = (await get_embeddings(get_settings()).embed([payload.get("text", "")]))[0]
+    return {"embedding": vec}
 
 
 @app.get("/ready")
