@@ -25,11 +25,19 @@ def get_llm(settings: Settings | None = None) -> LLMClient:
         if provider == "anthropic":
             from .anthropic import AnthropicLLMClient
 
-            return AnthropicLLMClient(api_keys=[key])
+            return AnthropicLLMClient(
+                api_keys=[key],
+                model_smart=s.anthropic_model_smart,
+                model_fast=s.anthropic_model_fast,
+            )
         if provider == "openai":
             from .openai import OpenAILLMClient
 
-            return OpenAILLMClient(api_keys=[key])
+            return OpenAILLMClient(
+                api_keys=[key],
+                model_smart=s.openai_model_smart,
+                model_fast=s.openai_model_fast,
+            )
         if provider == "gemini":
             from .gemini import GeminiLLMClient
 
