@@ -37,9 +37,12 @@ class Settings(BaseSettings):
 
     # --- LLM ---
     llm_provider: Literal["fake", "gemini"] = "fake"
+    # Bring-your-own-key: paste one key (Gemini / Anthropic / OpenAI); provider auto-detected.
+    llm_api_key: str = ""
     gemini_api_key: str = ""
     gemini_api_keys: str = ""  # optional comma-separated list for rotation across keys
-    llm_model_smart: str = "gemini-2.5-pro"
+    # Default to flash, not pro — gemini-2.5-pro is limit:0 on the free tier.
+    llm_model_smart: str = "gemini-2.5-flash"
     llm_model_fast: str = "gemini-2.5-flash"
 
     def gemini_key_list(self) -> list[str]:
