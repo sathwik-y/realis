@@ -21,7 +21,18 @@ _PRICES: dict[str, tuple[float, float]] = {
     "gemini-2.5-flash": (0.30, 2.50),
     "gemini-2.0-flash": (0.10, 0.40),
 }
-_RATE_LIMIT_MARKERS = ("rate", "quota", "exhaust", "429", "resource_exhausted")
+# Errors worth retrying on another key / after a backoff: rate limits AND transient server
+# errors (503 overloaded / 500 internal), which are common on the free tier. Genuine client
+# errors (400 bad request, invalid key, 404 unknown model) are NOT here, so they fail fast.
+_RETRYABLE_MARKERS = (
+    "rate", "quota", "exhaust", "429", "resource_exhausted",
+    "unavailable", "overloaded", "try again", "high demand", "503", "500", "internal",
+)
+
+
+def _is_retryable(message: str) -> bool:
+    msg = message.lower()
+    return any(marker in msg for marker in _RETRYABLE_MARKERS)
 
 
 def _estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float:
@@ -50,7 +61,8 @@ class GeminiLLMClient(LLMClient):
             response_mime_type="application/json",
             response_schema=schema,
         )
-        max_attempts = 2 * len(self._clients) + 4
+        # Enough attempts to rotate every key several times and ride out a transient spike.
+        max_attempts = 3 * len(self._clients) + 6
         for attempt in range(1, max_attempts + 1):
             client = self._clients[next(self._cycle)]
             try:
@@ -63,10 +75,9 @@ class GeminiLLMClient(LLMClient):
                 out_tok = getattr(meta, "candidates_token_count", 0) or 0
                 return data, LLMUsage(in_tok, out_tok, _estimate_cost(model, in_tok, out_tok))
             except Exception as e:  # noqa: BLE001
-                if not any(mk in str(e).lower() for mk in _RATE_LIMIT_MARKERS) \
-                        or attempt == max_attempts:
+                if not _is_retryable(str(e)) or attempt == max_attempts:
                     raise
                 if attempt % len(self._clients) == 0:  # cycled all keys → back off
                     match = _RETRY_RE.search(str(e))
-                    await asyncio.sleep(min((float(match.group(1)) + 1) if match else 15.0, 30.0))
+                    await asyncio.sleep(min((float(match.group(1)) + 1) if match else 12.0, 30.0))
         raise RuntimeError("unreachable")
