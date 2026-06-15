@@ -51,7 +51,22 @@ public class EngineClient {
         return r != null && r.valid();
     }
 
+    /** Presign a blob GET; returns a direct download URL, or null if the engine is unavailable. */
+    public String presign(String key) {
+        try {
+            PresignResponse r = http.post().uri("/internal/presign")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("key", key))
+                    .retrieve().body(PresignResponse.class);
+            return r == null ? null : r.url();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     record EmbedResponse(List<Float> embedding) {}
 
     record VerifyResponse(boolean valid) {}
+
+    record PresignResponse(String url) {}
 }
