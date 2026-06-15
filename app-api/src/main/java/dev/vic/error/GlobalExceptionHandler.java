@@ -3,6 +3,7 @@ package dev.vic.error;
 import dev.vic.error.ApiExceptions.ConflictException;
 import dev.vic.error.ApiExceptions.ForbiddenException;
 import dev.vic.error.ApiExceptions.NotFoundException;
+import dev.vic.error.ApiExceptions.TooManyRequestsException;
 import dev.vic.error.ApiExceptions.UnauthorizedException;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
@@ -34,6 +35,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ForbiddenException.class)
     public ResponseEntity<ErrorResponse> forbidden(ForbiddenException e) {
         return of(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ErrorResponse> tooManyRequests(TooManyRequestsException e) {
+        return of(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

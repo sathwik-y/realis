@@ -28,4 +28,10 @@ public final class ApiExceptions {
             super(message);
         }
     }
+
+    public static class TooManyRequestsException extends RuntimeException {
+        public TooManyRequestsException(String message) {
+            super(message);
+        }
+    }
 }
