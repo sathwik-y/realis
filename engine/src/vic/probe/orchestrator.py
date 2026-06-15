@@ -115,9 +115,12 @@ class ProbeOrchestrator:
         path = endpoint.path
         for name, value in param_set.path_params.items():
             path = path.replace("{" + name + "}", str(value))
+        # The LLM sometimes infers a full URL as the path; use it as-is rather than concatenating
+        # (the executor's host allowlist still guards where the request can actually go).
+        url = path if path.startswith(("http://", "https://")) else self._base + path
         return ProbeRequest(
             method=endpoint.method,
-            url=self._base + path,
+            url=url,
             headers=apply_auth({}, auth_type, credential),
             query=param_set.query,
             body=param_set.body,
