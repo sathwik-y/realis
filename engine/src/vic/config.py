@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     # Default to flash, not pro — gemini-2.5-pro is limit:0 on the free tier.
     llm_model_smart: str = "gemini-2.5-flash"
     llm_model_fast: str = "gemini-2.5-flash"
+    # Per-provider model overrides for BYO keys (these defaults match the client baked-ins).
+    anthropic_model_smart: str = "claude-opus-4-8"
+    anthropic_model_fast: str = "claude-haiku-4-5"
+    openai_model_smart: str = "gpt-5.5"
+    openai_model_fast: str = "gpt-5.4-mini"
 
     def gemini_key_list(self) -> list[str]:
         raw = self.gemini_api_keys or self.gemini_api_key
