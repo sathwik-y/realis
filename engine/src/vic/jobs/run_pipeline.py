@@ -35,7 +35,8 @@ async def handle_run_pipeline(payload: dict, settings: Settings | None = None) -
         blobstore=blob,
     )
     orchestrator = RunOrchestrator(
-        session_factory=get_sessionmaker(), blobstore=blob, pipeline=pipeline
+        session_factory=get_sessionmaker(), blobstore=blob, pipeline=pipeline,
+        crawl_max_depth=s.crawl_max_depth, crawl_max_pages=s.crawl_max_pages,
     )
     await orchestrator.execute(run_id)
 

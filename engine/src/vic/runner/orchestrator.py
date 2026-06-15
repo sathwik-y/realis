@@ -19,10 +19,20 @@ _log = logging.getLogger("vic.runner")
 
 
 class RunOrchestrator:
-    def __init__(self, *, session_factory, blobstore: BlobStore, pipeline: Pipeline) -> None:
+    def __init__(
+        self,
+        *,
+        session_factory,
+        blobstore: BlobStore,
+        pipeline: Pipeline,
+        crawl_max_depth: int = 1,
+        crawl_max_pages: int = 8,
+    ) -> None:
         self._sf = session_factory
         self._blob = blobstore
         self._pipeline = pipeline
+        self._crawl_max_depth = crawl_max_depth
+        self._crawl_max_pages = crawl_max_pages
 
     async def execute(self, run_id) -> None:
         async with self._sf() as session:
@@ -69,7 +79,10 @@ class RunOrchestrator:
                 raise
 
     async def _crawl(self, vendor, run_id):
-        config = CrawlConfig(docs_url=vendor.docs_url, max_depth=0, rate_limit_rps=2, max_pages=2)
+        config = CrawlConfig(
+            docs_url=vendor.docs_url, max_depth=self._crawl_max_depth,
+            rate_limit_rps=2, max_pages=self._crawl_max_pages,
+        )
         robots = RobotsPolicy(user_agent=DEFAULT_USER_AGENT, rate_limit_rps=config.rate_limit_rps)
         async with PlaywrightBrowser(user_agent=DEFAULT_USER_AGENT) as browser:
             crawler = CrawlService(browser=browser, robots=robots, blobstore=self._blob)

@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     scheduled_max_usd: float = 5.0
     scheduled_max_probes: int = 200
 
+    # --- Crawl breadth (how far the docs crawl follows links from the entry page) ---
+    crawl_max_depth: int = 1
+    crawl_max_pages: int = 8
+
 
 @lru_cache
 def get_settings() -> Settings:
