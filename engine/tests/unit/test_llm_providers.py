@@ -25,6 +25,13 @@ def test_get_llm_routes_byok_key_to_provider():
     assert isinstance(get_llm(Settings(llm_api_key="AIzaSyD-x")), GeminiLLMClient)
 
 
+def test_per_provider_model_overrides_are_applied():
+    a = get_llm(Settings(llm_api_key="sk-ant-x", anthropic_model_smart="claude-sonnet-4-6"))
+    assert a._models["smart"] == "claude-sonnet-4-6"
+    o = get_llm(Settings(llm_api_key="sk-proj-x", openai_model_fast="gpt-5.4"))
+    assert o._models["fast"] == "gpt-5.4"
+
+
 def test_get_llm_falls_back_to_legacy_and_fake():
     assert isinstance(get_llm(Settings(llm_provider="fake")), FakeLLMClient)
     assert isinstance(
