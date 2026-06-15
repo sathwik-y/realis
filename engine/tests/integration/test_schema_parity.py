@@ -11,15 +11,16 @@ from testcontainers.postgres import PostgresContainer
 import vic.db.models  # noqa: F401 — registers all models on Base.metadata
 from vic.db.base import Base
 
-V1_SQL = (
-    pathlib.Path(__file__).parents[3]
-    / "app-api/src/main/resources/db/migration/V1__init.sql"
-)
+_MIGRATIONS = pathlib.Path(__file__).parents[3] / "app-api/src/main/resources/db/migration"
 
 
-def _statements(sql: str) -> list[str]:
-    lines = [ln for ln in sql.splitlines() if not ln.strip().startswith("--")]
-    return [s.strip() for s in "\n".join(lines).split(";") if s.strip()]
+def migration_statements() -> list[str]:
+    """All Flyway migrations (V1, V2, ...) flattened into ordered SQL statements."""
+    stmts: list[str] = []
+    for sql_file in sorted(_MIGRATIONS.glob("V*.sql")):
+        lines = [ln for ln in sql_file.read_text().splitlines() if not ln.strip().startswith("--")]
+        stmts.extend(s.strip() for s in "\n".join(lines).split(";") if s.strip())
+    return stmts
 
 
 @pytest.fixture(scope="module")
@@ -27,7 +28,7 @@ def schema_engine():
     with PostgresContainer("pgvector/pgvector:pg16", driver="psycopg") as pg:
         engine = create_engine(pg.get_connection_url())
         with engine.begin() as conn:
-            for stmt in _statements(V1_SQL.read_text()):
+            for stmt in migration_statements():
                 conn.exec_driver_sql(stmt)
         yield engine
         engine.dispose()
