@@ -9,7 +9,7 @@ class HealthControllerTest {
 
     @Test
     void healthReturnsOkWithAppName() {
-        AppProperties props = new AppProperties("TestApp", "", "", null, null);
+        AppProperties props = new AppProperties("TestApp", "", "", null, null, null);
         var body = new HealthController(props).health();
         assertThat(body)
                 .containsEntry("status", "ok")

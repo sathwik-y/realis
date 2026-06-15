@@ -14,7 +14,7 @@ class EnvelopeCryptoTest {
     private static final String KEY = Base64.getEncoder().encodeToString(new byte[32]);
 
     private final EnvelopeCrypto crypto =
-            new EnvelopeCrypto(new AppProperties("app", "jwt", KEY, null, null));
+            new EnvelopeCrypto(new AppProperties("app", "jwt", KEY, null, null, null));
 
     @Test
     void roundTrip() {

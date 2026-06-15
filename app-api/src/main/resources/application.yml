@@ -31,3 +31,6 @@ vic:
     bucket: ${VIC_S3_BUCKET:vic-artifacts}
   queue:
     stream: vic:jobs
+  run:
+    max-usd: ${VIC_RUN_MAX_USD:5.00}
+    max-probes: ${VIC_RUN_MAX_PROBES:200}

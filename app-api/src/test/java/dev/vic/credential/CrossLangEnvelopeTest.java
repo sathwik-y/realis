@@ -18,7 +18,7 @@ class CrossLangEnvelopeTest {
             + "cDXwupY7AlxWxsOgChvC4XYkB8kVrsCCdYVgN/lCGt9X1N4bDSXnkc12f3lG1XZq4sZ1lAyuN083ikQ==";
 
     private final EnvelopeCrypto crypto =
-            new EnvelopeCrypto(new AppProperties("a", "j", KEY, null, null));
+            new EnvelopeCrypto(new AppProperties("a", "j", KEY, null, null, null));
 
     @Test
     void javaDecryptsPythonProducedBlob() {
