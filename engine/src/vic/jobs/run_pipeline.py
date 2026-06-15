@@ -9,6 +9,7 @@ import uuid
 
 from ..adapters.blobstore import get_blobstore
 from ..adapters.embeddings import get_embeddings
+from ..adapters.keymanager import get_keymanager
 from ..adapters.llm import get_llm
 from ..config import Settings, get_settings
 from ..db import models as m
@@ -20,13 +21,26 @@ from ..runner.pipeline import Pipeline
 from ..verify.verifier import Verifier
 
 
+async def resolve_user_llm_key(session_factory, run_id, keymanager) -> str | None:
+    """Decrypt the run owner's bring-your-own LLM key, if they set one."""
+    async with session_factory() as session:
+        run = await session.get(m.Run, run_id)
+        vendor = await session.get(m.Vendor, run.vendor_id)
+        user = await session.get(m.User, vendor.user_id)
+        blob = user.llm_api_key_encrypted if user else None
+        if not blob:
+            return None
+        return keymanager.decrypt(str(user.id), bytes(blob)).decode("utf-8")
+
+
 async def handle_run_pipeline(payload: dict, settings: Settings | None = None) -> None:
     s = settings or get_settings()
     run_id = uuid.UUID(payload["run_id"])
 
     blob = get_blobstore(s)
     blob.ensure_bucket()
-    llm = get_llm(s)
+    user_key = await resolve_user_llm_key(get_sessionmaker(), run_id, get_keymanager(s))
+    llm = get_llm(s.model_copy(update={"llm_api_key": user_key}) if user_key else s)
     pipeline = Pipeline(
         llm=llm,
         inference=InferenceEngine(llm=llm, embeddings=get_embeddings(s)),
