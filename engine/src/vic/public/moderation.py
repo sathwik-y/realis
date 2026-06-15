@@ -55,7 +55,10 @@ _SCREEN_SYSTEM = (
 
 
 async def screen(llm: LLMClient, *, claim: str | None, observed: str | None) -> ScreenResult:
-    prompt = f"Claim in docs: {claim or ''}\nObserved reality: {observed or ''}\nMay this be published?"
+    prompt = (
+        f"Claim in docs: {claim or ''}\nObserved reality: {observed or ''}\n"
+        "May this be published?"
+    )
     result, _ = await llm.generate_json(
         system=_SCREEN_SYSTEM, prompt=prompt, schema=_SCREEN_SCHEMA, tier="fast"
     )
