@@ -1,17 +1,20 @@
 package dev.vic.run;
 
+import dev.vic.engine.EngineClient;
 import dev.vic.run.dto.ArtifactResponse;
 import dev.vic.run.dto.CreateRunRequest;
 import dev.vic.run.dto.FindingResponse;
 import dev.vic.run.dto.RunResponse;
 import jakarta.validation.Valid;
 import java.io.IOException;
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,10 +32,13 @@ public class RunController {
 
     private final RunService runs;
     private final AsyncTaskExecutor executor;
+    private final EngineClient engine;
 
-    public RunController(RunService runs, AsyncTaskExecutor applicationTaskExecutor) {
+    public RunController(
+            RunService runs, AsyncTaskExecutor applicationTaskExecutor, EngineClient engine) {
         this.runs = runs;
         this.executor = applicationTaskExecutor;
+        this.engine = engine;
     }
 
     @PostMapping("/vendors/{vendorId}/runs")
@@ -70,6 +76,20 @@ public class RunController {
     public List<ArtifactResponse> artifacts(
             @AuthenticationPrincipal UUID userId, @PathVariable UUID runId) {
         return runs.artifacts(userId, runId).stream().map(ArtifactResponse::from).toList();
+    }
+
+    /** Redirect to a presigned download of one of the run's artifacts (e.g. the SDK bundle). */
+    @GetMapping("/runs/{runId}/artifacts/{artifactId}/download")
+    public ResponseEntity<Void> downloadArtifact(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID runId,
+            @PathVariable UUID artifactId) {
+        String key = runs.artifact(userId, runId, artifactId).getS3Key();
+        String url = engine.presign(key);
+        if (url == null) {
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).build();
+        }
+        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(url)).build();
     }
 
     /**

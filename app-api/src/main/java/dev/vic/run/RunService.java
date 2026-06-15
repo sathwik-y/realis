@@ -93,6 +93,13 @@ public class RunService {
         return artifacts.findByRunIdOrderByCreatedAtAsc(runId);
     }
 
+    @Transactional(readOnly = true)
+    public GeneratedArtifact artifact(UUID userId, UUID runId, UUID artifactId) {
+        getOwned(userId, runId);
+        return artifacts.findByIdAndRunId(artifactId, runId)
+                .orElseThrow(() -> new NotFoundException("artifact not found"));
+    }
+
     /** Load a run the user owns (its vendor belongs to them), else 404. */
     @Transactional(readOnly = true)
     public Run getOwned(UUID userId, UUID runId) {
