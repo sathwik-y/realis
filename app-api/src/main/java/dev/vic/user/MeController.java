@@ -20,6 +20,7 @@ public class MeController {
     public MeResponse me(@AuthenticationPrincipal UUID userId) {
         User user = users.findById(userId)
                 .orElseThrow(() -> new NotFoundException("user not found"));
-        return new MeResponse(user.getId(), user.getEmail(), user.getPlan(), user.getCreatedAt());
+        return new MeResponse(user.getId(), user.getEmail(), user.getPlan(),
+                user.getLlmApiKeyEncrypted() != null, user.getCreatedAt());
     }
 }
