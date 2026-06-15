@@ -45,6 +45,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(Text, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
     plan: Mapped[str] = mapped_column(Text, server_default=text("'FREE'"))
+    llm_api_key_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     created_at: Mapped[datetime.datetime] = _ts(server_default=func.now())
 
 
