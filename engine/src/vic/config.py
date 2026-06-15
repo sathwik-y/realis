@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     # --- Worker ---
     poll_block_ms: int = Field(default=5000, description="Redis Streams blocking read timeout")
 
+    # --- Scheduled reruns (no user confirmation step, so budget comes from these ceilings) ---
+    scheduled_max_usd: float = 5.0
+    scheduled_max_probes: int = 200
+
 
 @lru_cache
 def get_settings() -> Settings:
