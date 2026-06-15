@@ -74,6 +74,14 @@ async def internal_embed(payload: dict) -> dict:
     return {"embedding": vec}
 
 
+@app.post("/internal/verify-attestation")
+async def internal_verify_attestation(files: dict) -> dict:
+    """Verify an uploaded attestation bundle with the one canonical verifier (no crypto in Java)."""
+    from .emit.attestation import verify_attestation_files
+
+    return {"valid": verify_attestation_files(files)}
+
+
 @app.get("/ready")
 async def ready() -> dict:
     checks: dict[str, str] = {}
