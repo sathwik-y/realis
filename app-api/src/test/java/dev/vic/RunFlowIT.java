@@ -4,15 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.vic.endpointcat.Endpoint;
 import dev.vic.endpointcat.EndpointRepository;
+import dev.vic.engine.EngineClient;
 import dev.vic.queue.JobQueue;
 import dev.vic.run.Finding;
 import dev.vic.run.FindingRepository;
@@ -80,6 +83,9 @@ class RunFlowIT {
 
     @MockitoBean
     JobQueue jobQueue;
+
+    @MockitoBean
+    EngineClient engine;
 
     @Test
     void createConfirmStatusCancel() throws Exception {
@@ -157,6 +163,13 @@ class RunFlowIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].artifactType").value("PYTHON_SDK"));
+
+        when(engine.presign(eq("artifacts/" + runId + "/")))
+                .thenReturn("http://minio.local/vic/artifacts/" + runId + "/?sig=abc");
+        mvc.perform(authed(get("/runs/" + runId + "/artifacts/" + a.getId() + "/download"), token))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location",
+                        "http://minio.local/vic/artifacts/" + runId + "/?sig=abc"));
     }
 
     @Test
