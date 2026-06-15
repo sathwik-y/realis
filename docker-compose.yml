@@ -70,6 +70,7 @@ services:
       VIC_MASTER_KEY: ${MASTER_KEY}
       VIC_JWT_SECRET: ${JWT_SECRET}
       VIC_APP_NAME: ${APP_NAME:-Veritas (placeholder)}
+      VIC_ENGINE_BASE_URL: http://engine:8000   # semantic search / attestation verify / presign
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -95,9 +96,15 @@ services:
       S3_BUCKET: ${S3_BUCKET:-vic-artifacts}
       MASTER_KEY: ${MASTER_KEY}
       LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      LLM_API_KEY: ${LLM_API_KEY:-}              # BYO key (Gemini/Anthropic/OpenAI), auto-detected
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      LLM_MODEL_SMART: ${LLM_MODEL_SMART:-gemini-2.5-pro}
+      GEMINI_API_KEYS: ${GEMINI_API_KEYS:-}      # comma-separated, for free-tier key rotation
+      LLM_MODEL_SMART: ${LLM_MODEL_SMART:-gemini-2.5-flash}   # 2.5-pro is limit:0 on the free tier
       LLM_MODEL_FAST: ${LLM_MODEL_FAST:-gemini-2.5-flash}
+      ANTHROPIC_MODEL_SMART: ${ANTHROPIC_MODEL_SMART:-claude-opus-4-8}
+      ANTHROPIC_MODEL_FAST: ${ANTHROPIC_MODEL_FAST:-claude-haiku-4-5}
+      OPENAI_MODEL_SMART: ${OPENAI_MODEL_SMART:-gpt-5.5}
+      OPENAI_MODEL_FAST: ${OPENAI_MODEL_FAST:-gpt-5.4-mini}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fake}
       EMBEDDING_DIM: ${EMBEDDING_DIM:-1536}
     # Engine waits for app-api so Flyway has created the schema it maps onto.
