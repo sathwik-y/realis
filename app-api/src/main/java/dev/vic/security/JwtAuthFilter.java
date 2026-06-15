@@ -48,6 +48,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
+    /** Re-authenticate on async dispatches too, so SSE endpoints (e.g. /runs/{id}/events) keep
+     *  their principal when the async result is dispatched back through the filter chain. */
+    @Override
+    protected boolean shouldNotFilterAsyncDispatch() {
+        return false;
+    }
+
     private UUID resolve(String token) {
         if (token.startsWith("vic_")) {
             return apiTokens.resolveUserId(token).orElse(null);
