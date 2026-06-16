@@ -90,7 +90,3 @@ dashboard. See `docs/superpowers/` for the design and plan.
 - `docs/superpowers/specs/2026-06-14-verifying-integration-compiler-design.md` — the design.
 - `verifying-integration-compiler-spec.md` — the long-form spec.
 - `contracts/` — the schema, job, and envelope contracts between the two planes.
-
-## License
-
-MIT. Personal project, no SLA, PRs welcome.
