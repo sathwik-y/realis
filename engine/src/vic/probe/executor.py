@@ -45,9 +45,24 @@ class ProbeExecutor:
         self._max_retry_after = max_retry_after
         self._verify = verify_tls
 
+    @staticmethod
+    def _norm(host: str) -> str:
+        return host[4:] if host.startswith("www.") else host
+
+    def _host_allowed(self, host: str) -> bool:
+        """A probe host is allowed if it equals, or is a sub/parent-domain of, any declared host
+        (the vendor's docs/sandbox/prod hosts). So docs on agify.io permits probing api.agify.io,
+        while unrelated hosts stay blocked. www. is ignored on both sides."""
+        h = self._norm(host)
+        for declared in self._allowed:
+            d = self._norm(declared)
+            if h == d or h.endswith("." + d) or d.endswith("." + h):
+                return True
+        return False
+
     async def execute(self, req: ProbeRequest) -> ProbeResponse:
         host = urlparse(req.url).netloc
-        if host not in self._allowed:
+        if not self._host_allowed(host):
             raise AllowlistViolation(f"{host} is not in the allowlist {sorted(self._allowed)}")
 
         kwargs: dict = {"timeout": self._timeout, "follow_redirects": False}

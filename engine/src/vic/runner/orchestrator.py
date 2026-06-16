@@ -90,11 +90,16 @@ class RunOrchestrator:
 
     @staticmethod
     def _hosts(vendor) -> set[str]:
+        # Derive the probe allowlist from every URL the user gave, including the docs URL — so a
+        # vendor whose API is on a sibling subdomain (docs agify.io -> api.agify.io) works even
+        # without a separate sandbox base URL.
         from urllib.parse import urlparse
         hosts = set()
-        for url in (vendor.sandbox_base_url, vendor.prod_base_url):
+        for url in (vendor.sandbox_base_url, vendor.prod_base_url, vendor.docs_url):
             if url:
-                hosts.add(urlparse(url).netloc)
+                netloc = urlparse(url).netloc
+                if netloc:
+                    hosts.add(netloc)
         return hosts
 
     async def _persist_documents(self, session, vendor_id, run_id, crawl) -> None:
