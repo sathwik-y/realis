@@ -61,4 +61,14 @@ public class VendorService {
         Vendor v = getOwned(userId, vendorId);
         vendors.delete(v); // FK cascades remove runs, documents, endpoints, credentials, ...
     }
+
+    /** Point the vendor at its most recent run so the UI can resume it after navigation/re-login.
+     *  Ownership is checked by the caller. */
+    @Transactional
+    public void recordLastRun(UUID vendorId, UUID runId) {
+        vendors.findById(vendorId).ifPresent(v -> {
+            v.setLastRunId(runId);
+            vendors.save(v);
+        });
+    }
 }

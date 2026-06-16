@@ -62,6 +62,7 @@ public class RunService {
         }
         run.setStatus("CRAWLING");
         runs.save(run);
+        vendors.recordLastRun(run.getVendorId(), runId); // so the vendor page can resume this run
         jobQueue.publish("RUN_PIPELINE", Map.of("run_id", runId.toString()));
         return run;
     }

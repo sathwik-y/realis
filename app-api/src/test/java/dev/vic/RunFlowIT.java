@@ -107,6 +107,11 @@ class RunFlowIT {
                 .andExpect(jsonPath("$.status").value("CRAWLING"));
         verify(jobQueue).publish(eq("RUN_PIPELINE"), any());
 
+        // the vendor now points at this run, so the UI can resume it after navigating away
+        mvc.perform(authed(get("/vendors/" + vendorId), token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastRunId").value(runId));
+
         // confirming again is a conflict
         mvc.perform(authed(post("/runs/" + runId + "/confirm"), token))
                 .andExpect(status().isConflict());
