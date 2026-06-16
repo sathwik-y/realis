@@ -9,7 +9,7 @@ CREATE TABLE user_llm_keys (
     provider      TEXT NOT NULL,
     model         TEXT NOT NULL,
     key_encrypted BYTEA NOT NULL,
-    key_preview   TEXT NOT NULL,
+    key_preview   TEXT NOT NULL DEFAULT '',
     is_active     BOOLEAN NOT NULL DEFAULT TRUE,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_used_at  TIMESTAMPTZ,
