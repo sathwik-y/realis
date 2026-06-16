@@ -6,6 +6,7 @@ to Postgres + the blob store, updating run status throughout.
 from __future__ import annotations
 
 import logging
+import pickle
 
 from ..adapters.blobstore.base import BlobStore
 from ..core.budget import Budget
@@ -34,7 +35,7 @@ class RunOrchestrator:
         self._crawl_max_depth = crawl_max_depth
         self._crawl_max_pages = crawl_max_pages
 
-    async def execute(self, run_id) -> None:
+    async def execute(self, run_id, *, resume: bool = False) -> None:
         async with self._sf() as session:
             run = await session.get(m.Run, run_id)
             vendor = await session.get(m.Vendor, run.vendor_id)
@@ -43,23 +44,43 @@ class RunOrchestrator:
                 max_probes=run.max_probes,
             )
             try:
-                run.status, run.started_at = "CRAWLING", utcnow()
-                await session.commit()
+                run.started_at = run.started_at or utcnow()
+                run.error, run.completed_at = None, None
 
-                crawl = await self._crawl(vendor, run_id)
-                await self._persist_documents(session, vendor.id, run_id, crawl)
+                # Resume: if a prior attempt checkpointed its inference, skip crawl + infer and
+                # continue from probe. Otherwise run from scratch, checkpointing after inference.
+                resume_inferred = self._load_inferred(run_id) if resume else None
+                if resume_inferred is not None:
+                    run.status = "PROBING"
+                    await session.commit()
+                    result = await self._pipeline.run(
+                        vendor_name=vendor.name,
+                        base_url=vendor.sandbox_base_url or "",
+                        documents=[],
+                        auth_type=vendor.auth_type,
+                        allowed_hosts=self._hosts(vendor),
+                        budget=budget,
+                        run_id=run_id,
+                        resume_inferred=resume_inferred,
+                    )
+                else:
+                    run.status = "CRAWLING"
+                    await session.commit()
+                    crawl = await self._crawl(vendor, run_id)
+                    await self._persist_documents(session, vendor.id, run_id, crawl)
 
-                run.status = "PROBING"
-                await session.commit()
-                result = await self._pipeline.run(
-                    vendor_name=vendor.name,
-                    base_url=vendor.sandbox_base_url or "",
-                    documents=crawl.documents,
-                    auth_type=vendor.auth_type,
-                    allowed_hosts=self._hosts(vendor),
-                    budget=budget,
-                    run_id=run_id,
-                )
+                    run.status = "PROBING"
+                    await session.commit()
+                    result = await self._pipeline.run(
+                        vendor_name=vendor.name,
+                        base_url=vendor.sandbox_base_url or "",
+                        documents=crawl.documents,
+                        auth_type=vendor.auth_type,
+                        allowed_hosts=self._hosts(vendor),
+                        budget=budget,
+                        run_id=run_id,
+                        on_inferred=lambda inf: self._save_inferred(run_id, inf),
+                    )
 
                 run.status = "EMITTING"
                 await session.commit()
@@ -87,6 +108,25 @@ class RunOrchestrator:
         async with PlaywrightBrowser(user_agent=DEFAULT_USER_AGENT) as browser:
             crawler = CrawlService(browser=browser, robots=robots, blobstore=self._blob)
             return await crawler.crawl(vendor_id=vendor.id, run_id=run_id, config=config)
+
+    @staticmethod
+    def _checkpoint_key(run_id) -> str:
+        return f"runs/{run_id}/inferred.pkl"
+
+    def _save_inferred(self, run_id, inferred) -> None:
+        """Checkpoint the inference so a later resume can skip crawl + infer."""
+        self._blob.put(self._checkpoint_key(run_id), pickle.dumps(inferred))
+
+    def _load_inferred(self, run_id):
+        """Load the inference checkpoint, or None if missing/unreadable (then re-run from crawl)."""
+        key = self._checkpoint_key(run_id)
+        if not self._blob.exists(key):
+            return None
+        try:
+            return pickle.loads(self._blob.get(key))  # noqa: S301 — our own internal checkpoint
+        except Exception:  # noqa: BLE001 — corrupt/stale checkpoint → fall back to a full re-run
+            _log.warning("run %s: inference checkpoint unreadable; re-running from crawl", run_id)
+            return None
 
     @staticmethod
     def _hosts(vendor) -> set[str]:

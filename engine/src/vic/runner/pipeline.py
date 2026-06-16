@@ -65,13 +65,22 @@ class Pipeline:
         policy_of: Callable | None = None,
         run_id=None,
         adversarial_n: int = 1,
+        resume_inferred: InferenceResult | None = None,
+        on_inferred: Callable[[InferenceResult], None] | None = None,
     ) -> PipelineResult:
         run_id = run_id or uuid.uuid4()
 
-        self._progress("INFERRING")
-        inferred = await self._inference.infer(
-            vendor_name=vendor_name, documents=documents, budget=budget
-        )
+        # Resume: a checkpointed inference is reused, so crawl + infer are skipped and the run
+        # continues from probe. A fresh run infers, then hands the result to on_inferred to save.
+        if resume_inferred is not None:
+            inferred = resume_inferred
+        else:
+            self._progress("INFERRING")
+            inferred = await self._inference.infer(
+                vendor_name=vendor_name, documents=documents, budget=budget
+            )
+            if on_inferred is not None:
+                on_inferred(inferred)
 
         self._progress("PROBING")
         executor = ProbeExecutor(allowed_hosts=allowed_hosts, transport=transport)
