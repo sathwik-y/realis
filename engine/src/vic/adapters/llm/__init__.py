@@ -15,6 +15,24 @@ def detect_provider(key: str) -> str:
     return ""
 
 
+def build_client(provider: str, key: str, model: str) -> LLMClient:
+    """Build a single-key client for one active user key. One model per key, so the smart and
+    fast tiers both map to it."""
+    if provider == "anthropic":
+        from .anthropic import AnthropicLLMClient
+
+        return AnthropicLLMClient(api_keys=[key], model_smart=model, model_fast=model)
+    if provider == "openai":
+        from .openai import OpenAILLMClient
+
+        return OpenAILLMClient(api_keys=[key], model_smart=model, model_fast=model)
+    if provider == "gemini":
+        from .gemini import GeminiLLMClient
+
+        return GeminiLLMClient(api_keys=[key], model_smart=model, model_fast=model)
+    raise ValueError(f"unknown LLM provider {provider!r}")
+
+
 def get_llm(settings: Settings | None = None) -> LLMClient:
     s = settings or get_settings()
 
@@ -61,4 +79,11 @@ def get_llm(settings: Settings | None = None) -> LLMClient:
     return FakeLLMClient()
 
 
-__all__ = ["LLMClient", "LLMUsage", "FakeLLMClient", "get_llm", "detect_provider"]
+__all__ = [
+    "LLMClient",
+    "LLMUsage",
+    "FakeLLMClient",
+    "get_llm",
+    "build_client",
+    "detect_provider",
+]

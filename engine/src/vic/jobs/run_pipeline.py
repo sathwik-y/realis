@@ -10,7 +10,8 @@ import uuid
 from ..adapters.blobstore import get_blobstore
 from ..adapters.embeddings import get_embeddings
 from ..adapters.keymanager import get_keymanager
-from ..adapters.llm import get_llm
+from ..adapters.llm import build_client, get_llm
+from ..adapters.llm.pool import PooledLLMClient
 from ..config import Settings, get_settings
 from ..db import models as m
 from ..db.base import get_sessionmaker
@@ -21,16 +22,27 @@ from ..runner.pipeline import Pipeline
 from ..verify.verifier import Verifier
 
 
-async def resolve_user_llm_key(session_factory, run_id, keymanager) -> str | None:
-    """Decrypt the run owner's bring-your-own LLM key, if they set one."""
+async def resolve_user_llm_keys(session_factory, run_id, keymanager) -> list[tuple[str, str, str]]:
+    """Decrypt the run owner's active bring-your-own LLM keys as ``(provider, key, model)``
+    tuples, oldest first. The active set is the engine's rotation pool; an empty list means the
+    user has none and the engine falls back to its configured provider."""
+    from sqlalchemy import select
+
     async with session_factory() as session:
         run = await session.get(m.Run, run_id)
         vendor = await session.get(m.Vendor, run.vendor_id)
-        user = await session.get(m.User, vendor.user_id)
-        blob = user.llm_api_key_encrypted if user else None
-        if not blob:
-            return None
-        return keymanager.decrypt(str(user.id), bytes(blob)).decode("utf-8")
+        rows = (
+            await session.execute(
+                select(m.UserLlmKey)
+                .where(m.UserLlmKey.user_id == vendor.user_id, m.UserLlmKey.is_active.is_(True))
+                .order_by(m.UserLlmKey.created_at)
+            )
+        ).scalars().all()
+        out: list[tuple[str, str, str]] = []
+        for r in rows:
+            key = keymanager.decrypt(str(vendor.user_id), bytes(r.key_encrypted)).decode("utf-8")
+            out.append((r.provider, key, r.model))
+        return out
 
 
 async def handle_run_pipeline(payload: dict, settings: Settings | None = None) -> None:
@@ -39,8 +51,12 @@ async def handle_run_pipeline(payload: dict, settings: Settings | None = None) -
 
     blob = get_blobstore(s)
     blob.ensure_bucket()
-    user_key = await resolve_user_llm_key(get_sessionmaker(), run_id, get_keymanager(s))
-    llm = get_llm(s.model_copy(update={"llm_api_key": user_key}) if user_key else s)
+    user_keys = await resolve_user_llm_keys(get_sessionmaker(), run_id, get_keymanager(s))
+    if user_keys:
+        clients = [build_client(provider, key, model) for provider, key, model in user_keys]
+        llm = PooledLLMClient(clients)
+    else:
+        llm = get_llm(s)
     pipeline = Pipeline(
         llm=llm,
         inference=InferenceEngine(llm=llm, embeddings=get_embeddings(s)),
