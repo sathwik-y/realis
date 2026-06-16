@@ -66,6 +66,11 @@ public class RunController {
         return RunResponse.from(runs.cancel(userId, runId));
     }
 
+    @PostMapping("/runs/{runId}/resume")
+    public RunResponse resume(@AuthenticationPrincipal UUID userId, @PathVariable UUID runId) {
+        return RunResponse.from(runs.resume(userId, runId));
+    }
+
     @GetMapping("/runs/{runId}/findings")
     public List<FindingResponse> findings(
             @AuthenticationPrincipal UUID userId, @PathVariable UUID runId) {

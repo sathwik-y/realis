@@ -67,6 +67,23 @@ public class RunService {
         return run;
     }
 
+    /** Re-run a failed run, continuing from its inference checkpoint (the engine skips crawl +
+     *  infer when the checkpoint exists). Only a FAILED run can be resumed. */
+    @Transactional
+    public Run resume(UUID userId, UUID runId) {
+        Run run = getOwned(userId, runId);
+        if (!"FAILED".equals(run.getStatus())) {
+            throw new ConflictException("only a failed run can be resumed");
+        }
+        run.setStatus("CRAWLING");
+        run.setError(null);
+        run.setCompletedAt(null);
+        runs.save(run);
+        vendors.recordLastRun(run.getVendorId(), runId);
+        jobQueue.publish("RUN_PIPELINE", Map.of("run_id", runId.toString(), "resume", true));
+        return run;
+    }
+
     @Transactional
     public Run cancel(UUID userId, UUID runId) {
         Run run = getOwned(userId, runId);

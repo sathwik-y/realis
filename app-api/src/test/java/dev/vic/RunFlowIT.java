@@ -2,6 +2,7 @@ package dev.vic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -125,6 +126,31 @@ class RunFlowIT {
         mvc.perform(authed(post("/runs/" + runId + "/cancel"), token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test
+    void resumeRestartsAFailedRunFromCheckpoint() throws Exception {
+        String token = signup("run-resume@example.com");
+        String vendorId = createVendor(token);
+        String runId = readId(mvc.perform(authed(jsonPost(
+                        "/vendors/" + vendorId + "/runs", Map.of()), token))
+                .andReturn().getResponse().getContentAsString());
+
+        // drive it to FAILED, as the engine would on an error
+        Run run = runRepo.findById(UUID.fromString(runId)).orElseThrow();
+        run.setStatus("FAILED");
+        run.setError("api.example.io is not in the allowlist []");
+        runRepo.save(run);
+
+        // resume → back to a running state, error cleared, RUN_PIPELINE enqueued with resume=true
+        mvc.perform(authed(post("/runs/" + runId + "/resume"), token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CRAWLING"));
+        verify(jobQueue).publish(eq("RUN_PIPELINE"), argThat(p -> Boolean.TRUE.equals(p.get("resume"))));
+
+        // a run that isn't FAILED can't be resumed
+        mvc.perform(authed(post("/runs/" + runId + "/resume"), token))
+                .andExpect(status().isConflict());
     }
 
     @Test
