@@ -1,92 +1,78 @@
-# Verifying Integration Compiler
+# Realis
 
-*(working name — placeholder)*
+Every spec-to-SDK tool trusts the documentation. Realis verifies it against the live API.
 
-**Every spec→SDK tool trusts the docs. This one verifies them against the live API.**
+You give it a documentation URL and a sandbox key. Realis crawls the docs, infers an OpenAPI 3.1
+spec, probes the real API to check whether the docs are true, records each docs-vs-reality
+mismatch as a *finding* with an evidence chain, and generates working code — typed SDKs, an MCP
+server, tests, and a report — from what is actually true.
 
-You give it a link to an API's documentation and a sandbox key. It reads the docs, **calls the
-real API to check whether the docs are true**, records every mismatch as a *finding*, and
-generates working code — SDKs, an MCP server, tests, and a report — from what's *actually* true.
-
-> Example: Stripe's docs say `/charges` returns `amount` as a number. The tool calls it, sees a
-> *string*, records the finding, and the generated SDK types it correctly — so your code doesn't
-> break in production.
-
----
-
-## What it does (five jobs)
-
-1. **Crawl** the vendor's documentation site (Playwright; provenance stored).
-2. **Infer** a draft OpenAPI 3.1 spec with a confidence score per endpoint.
-3. **Probe** the live API with your sandbox key and watch real behavior.
-4. **Verify** docs vs reality; record each mismatch as a finding with an evidence chain.
-5. **Emit** typed SDKs (Python / TypeScript / Java), an MCP server, a test suite, a findings
-   report, and the final verified spec. Re-crawl on a schedule; report drift.
+> Example: the docs say `GET /charges` returns `amount` as a number. Realis calls it, sees a
+> string, records the finding, and the generated SDK types it correctly.
 
 ## Architecture
 
-Two planes, coupled only through a Postgres schema and a job queue — never direct calls.
+Two planes, coupled only through a Postgres schema and a job queue. Neither calls the other to do
+work.
 
 ```
- Spring Boot (Java 21)  ──enqueue──▶  Redis Streams  ──consume──▶  Python engine
- control plane                         (→ SQS later)               compute plane
- REST · JWT auth · CRUD ·                                          crawl → infer → probe
- credential encryption ·              Postgres + pgvector          → verify → emit
- Quartz scheduler · SSE ·             (schema = contract,          decrypts creds in-process
- public API + search                  owned by Flyway)             calls Gemini · novel features
-                                                                          │
-                                              MinIO (→ S3): HTML, screenshots, artifacts, attestations
+ Spring Boot (Java 21)        Redis Streams        Python engine (3.12)
+ control plane        ──job──▶  vic:jobs   ──────▶  compute plane
+ app-api/                                            engine/
+ REST · JWT · CRUD ·          Postgres + pgvector   crawl → infer → probe
+ credential encryption ·      (schema = contract,    → verify → emit
+ rerun scheduler · SSE ·      owned by Flyway)       decrypts creds in-process
+ public API + search                                 calls the LLM · novel features
+                              MinIO (→ S3): HTML, screenshots, artifacts, attestations
 ```
 
-- **Spring Boot** owns what Spring is best at: REST, security, persistence, scheduling.
-- **Python** owns what its ecosystem is best at: browser crawl, LLM, codegen, MCP, the math.
-- **Local-first:** `docker compose up` runs the whole thing with zero AWS. Every cloud
-  touchpoint is an interface with a local default (MinIO→S3, Redis→SQS, local-envelope→KMS).
+- **Control plane** (`app-api/`) owns REST, security, persistence, scheduling. It enqueues jobs;
+  it never runs the pipeline itself.
+- **Compute plane** (`engine/`) consumes jobs and does the crawl, LLM work, probing, verification,
+  and code generation, writing results back to the shared schema.
+- Three synchronous engine routes exist for things the LLM-free control plane needs inline:
+  embeddings, attestation verification, and presigned URLs.
 
-## What makes it different
-
-| Tool | Docs→spec | Live verification | Findings corpus |
-|---|:--:|:--:|:--:|
-| Stainless / Speakeasy / Fern / APIMatic | — (needs a spec) | — | — |
-| OpenAPI Generator | — (needs a spec) | — | — |
-| SpeCrawler / RESTSpecIT / IBM Doc2Spec | ✓ | — | — |
-| **This** | ✓ | **✓** | **✓** |
-
-Four additions beyond a plain verifier:
-
-- **Trustless attestation bundles** — every finding ships a signed, sanitized, replayable
-  bundle anyone can re-run to confirm it *without credentials*.
-- **Adversarial finding verification** — N independent LLM skeptics try to refute each finding;
-  only survivors are recorded. Kills hallucinations.
-- **Semantic diff → breaking-change → auto-SemVer → CI tripwire** — a GitHub Action that fails
-  the *consumer's* build when a vendor drifts.
-- **Calibrated confidence** — the per-endpoint score is statistically calibrated (isotonic
-  regression), with a reliability curve.
+Full detail in [docs/architecture.md](docs/architecture.md).
 
 ## Quickstart
 
-```bash
+```
 cp .env.example .env        # dev defaults work out of the box
 docker compose up --build   # postgres+pgvector, redis, minio, app-api, engine
 ```
 
-- API health: <http://localhost:8080/health> · Engine health: <http://localhost:8000/health>
-- For live (non-fake) runs, set `LLM_PROVIDER=gemini` and `GEMINI_API_KEY` in `.env`.
+- Control plane health: <http://localhost:8080/health>
+- Engine health: <http://localhost:8000/health>
 
-## Credential handling (read this)
+For live (non-fake) runs, set `LLM_PROVIDER=gemini` and a key in `.env`, or add keys per user from
+the dashboard. See [docs/operations.md](docs/operations.md).
 
-You provide **sandbox** credentials only. They're encrypted with envelope encryption
-(AES-256-GCM, per-credential data key wrapped by a master key — see `contracts/envelope.md`),
-decrypted only in-memory inside the probe worker, never logged, never returned by the API.
-Probes hit allow-listed sandbox hosts only; destructive endpoints are never auto-probed.
+## Repository layout
 
-## Status
+| Path | What it is |
+|---|---|
+| `app-api/` | Control plane — Spring Boot 4.1, Java 21, package-by-feature `dev.vic.*` |
+| `engine/` | Compute plane — Python 3.12, package `vic` |
+| `contracts/` | Canonical cross-plane contracts (schema, job queue, envelope, blob layout) |
+| `docs/` | Architecture, API reference, engine internals, database, operations |
+| `deploy/` | Dockerfiles for both planes |
+| `docker-compose.yml` | The full local stack |
 
-Under active construction. Backend phases P0–P8 (foundations → public index), then the web
-dashboard. See `docs/superpowers/` for the design and plan.
+## Documentation
 
-## Docs
+| Document | Covers |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | The two planes, the coupling, a run's lifecycle, distributed-systems concerns |
+| [docs/api.md](docs/api.md) | The control-plane REST API |
+| [docs/engine.md](docs/engine.md) | The compute plane, the pipeline, the LLM pool, the novel features |
+| [docs/database.md](docs/database.md) | The schema and Flyway migrations |
+| [docs/operations.md](docs/operations.md) | Running, configuration, and testing |
+| [contracts/](contracts/) | The contracts the two planes agree on |
 
-- `docs/superpowers/specs/2026-06-14-verifying-integration-compiler-design.md` — the design.
-- `verifying-integration-compiler-spec.md` — the long-form spec.
-- `contracts/` — the schema, job, and envelope contracts between the two planes.
+## Credentials
+
+You provide **sandbox** credentials only. They are encrypted with envelope encryption (AES-256-GCM,
+a per-credential data key wrapped by a master key — see [contracts/envelope.md](contracts/envelope.md)),
+decrypted only in memory inside the probe worker, never logged, never returned by the API. Probes hit
+allow-listed sandbox hosts only; destructive endpoints are never auto-probed.
