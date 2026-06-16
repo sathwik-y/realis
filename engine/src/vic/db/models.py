@@ -45,7 +45,18 @@ class User(Base):
     email: Mapped[str] = mapped_column(Text, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
     plan: Mapped[str] = mapped_column(Text, server_default=text("'FREE'"))
-    llm_api_key_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    created_at: Mapped[datetime.datetime] = _ts(server_default=func.now())
+
+
+class UserLlmKey(Base):
+    __tablename__ = "user_llm_keys"
+    id: Mapped[uuid.UUID] = _pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(Text)
+    provider: Mapped[str] = mapped_column(Text)  # anthropic | openai | gemini
+    model: Mapped[str] = mapped_column(Text)
+    key_encrypted: Mapped[bytes] = mapped_column(LargeBinary)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     created_at: Mapped[datetime.datetime] = _ts(server_default=func.now())
 
 

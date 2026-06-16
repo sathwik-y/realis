@@ -49,5 +49,5 @@ def test_every_model_table_and_column_exists(schema_engine):
     assert not problems, "model/schema drift:\n" + "\n".join(problems)
 
 
-def test_all_17_tables_present(schema_engine):
-    assert len(inspect(schema_engine).get_table_names()) == 17
+def test_all_18_tables_present(schema_engine):
+    assert len(inspect(schema_engine).get_table_names()) == 18
