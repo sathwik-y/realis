@@ -68,7 +68,7 @@ async def handle_run_pipeline(payload: dict, settings: Settings | None = None) -
         session_factory=get_sessionmaker(), blobstore=blob, pipeline=pipeline,
         crawl_max_depth=s.crawl_max_depth, crawl_max_pages=s.crawl_max_pages,
     )
-    await orchestrator.execute(run_id)
+    await orchestrator.execute(run_id, resume=bool(payload.get("resume", False)))
 
 
 async def create_scheduled_run(session_factory, vendor_id, settings: Settings) -> uuid.UUID:
