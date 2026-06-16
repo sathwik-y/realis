@@ -11,9 +11,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class MeController {
 
     private final UserRepository users;
+    private final UserLlmKeyService llmKeys;
 
-    public MeController(UserRepository users) {
+    public MeController(UserRepository users, UserLlmKeyService llmKeys) {
         this.users = users;
+        this.llmKeys = llmKeys;
     }
 
     @GetMapping("/me")
@@ -21,6 +23,6 @@ public class MeController {
         User user = users.findById(userId)
                 .orElseThrow(() -> new NotFoundException("user not found"));
         return new MeResponse(user.getId(), user.getEmail(), user.getPlan(),
-                user.getLlmApiKeyEncrypted() != null, user.getCreatedAt());
+                llmKeys.hasActive(userId), user.getCreatedAt());
     }
 }

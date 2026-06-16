@@ -32,10 +32,6 @@ public class User {
     @Column(nullable = false)
     private String plan = "FREE";
 
-    /** Encrypted bring-your-own LLM API key (envelope, AAD = this user's id); null if unset. */
-    @Column(name = "llm_api_key_encrypted")
-    private byte[] llmApiKeyEncrypted;
-
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;
