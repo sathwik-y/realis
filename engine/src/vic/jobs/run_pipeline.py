@@ -79,6 +79,10 @@ async def create_scheduled_run(session_factory, vendor_id, settings: Settings) -
             max_usd=settings.scheduled_max_usd, max_probes=settings.scheduled_max_probes,
         )
         session.add(run)
+        await session.flush()
+        vendor = await session.get(m.Vendor, vendor_id)
+        if vendor is not None:
+            vendor.last_run_id = run.id  # so the vendor page surfaces scheduled runs too
         await session.commit()
         return run.id
 
