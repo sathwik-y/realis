@@ -41,6 +41,12 @@ node_modules/
 .next/
 out/
 
+# Frontend lives in its own git repo (D:/doctosdk/frontend) — never tracked by the backend repo
+/frontend/
+
+# Local research cache
+.firecrawl/
+
 # Playwright
 /playwright-report/
 /test-results/
