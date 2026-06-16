@@ -25,6 +25,16 @@ def test_get_llm_routes_byok_key_to_provider():
     assert isinstance(get_llm(Settings(llm_api_key="AIzaSyD-x")), GeminiLLMClient)
 
 
+def test_byok_gemini_splits_comma_separated_keys_for_rotation():
+    # Pasting several Gemini keys (e.g. to spread free-tier limits) must rotate, like the
+    # .env GEMINI_API_KEYS path — not be treated as one malformed key.
+    client = get_llm(Settings(llm_api_key="AIzaOne, AIzaTwo,AIzaThree"))
+    assert isinstance(client, GeminiLLMClient)
+    assert len(client._clients) == 3
+    # a single key still yields a single-client (no-op split).
+    assert len(get_llm(Settings(llm_api_key="AIzaSolo"))._clients) == 1
+
+
 def test_per_provider_model_overrides_are_applied():
     a = get_llm(Settings(llm_api_key="sk-ant-x", anthropic_model_smart="claude-sonnet-4-6"))
     assert a._models["smart"] == "claude-sonnet-4-6"

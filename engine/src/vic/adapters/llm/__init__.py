@@ -41,8 +41,11 @@ def get_llm(settings: Settings | None = None) -> LLMClient:
         if provider == "gemini":
             from .gemini import GeminiLLMClient
 
+            # Allow several comma-separated Gemini keys to rotate across free-tier limits,
+            # matching the .env GEMINI_API_KEYS path.
+            keys = [k.strip() for k in key.split(",") if k.strip()]
             return GeminiLLMClient(
-                api_keys=[key], model_smart=s.llm_model_smart, model_fast=s.llm_model_fast
+                api_keys=keys, model_smart=s.llm_model_smart, model_fast=s.llm_model_fast
             )
         raise ValueError("unrecognized LLM API key prefix (expected sk-ant-, sk-, AIza, or AQ.)")
 
