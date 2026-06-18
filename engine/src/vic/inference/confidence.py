@@ -12,6 +12,15 @@ _WEIGHTS = {
     "prose": 0.5,
 }
 
+# Evidence that actually demonstrates an endpoint exists (a request/response/spec/changelog entry),
+# as opposed to a passing prose mention. An endpoint backed only by prose is hallucination-prone —
+# the LLM turning a login or marketing page into a fake endpoint — so it isn't emitted.
+_SUBSTANTIATING = {"openapi_link", "code_sample", "example_response", "changelog"}
+
+
+def is_substantiated(endpoint: InferredEndpoint) -> bool:
+    return any(e.evidence_type in _SUBSTANTIATING for e in endpoint.evidence)
+
 
 def grade(endpoint: InferredEndpoint) -> float:
     if not endpoint.evidence:

@@ -125,3 +125,27 @@ async def test_infer_prefers_code_sample_url_path_and_merges():
 
     assert [e.path for e in result.endpoints] == ["/"]
     assert list(result.spec["paths"].keys()) == ["/"]
+
+
+async def test_infer_drops_prose_only_endpoints():
+    # A real endpoint (code sample) survives; prose-only "endpoints" the LLM hallucinated from
+    # marketing/login pages (e.g. POST /login, POST /spreadsheets) are dropped.
+    def handler(system, prompt, schema, tier):
+        return {"endpoints": [
+            {"method": "GET", "path": "/", "summary": "Estimate age",
+             "parameters": [{"name": "name", "location": "query", "required": True, "type": "string"}],
+             "evidence_type": "code_sample", "source_quote": "curl https://api.agify.io?name=bob"},
+            {"method": "POST", "path": "/login", "summary": "Sign in",
+             "evidence_type": "prose", "source_quote": "Sign in to your account"},
+            {"method": "POST", "path": "/spreadsheets", "summary": "Sheets",
+             "evidence_type": "prose", "source_quote": "Use our spreadsheets add-on"},
+        ]}
+
+    docs = [_doc("http://d/p", "Agify", code=["curl 'https://api.agify.io?name=bob'"])]
+    engine = InferenceEngine(
+        llm=FakeLLMClient(handler=handler), embeddings=FakeEmbeddingClient(dim=64)
+    )
+    result = await engine.infer(vendor_name="Agify", documents=docs, budget=Budget(max_usd=10))
+
+    assert [(e.method, e.path) for e in result.endpoints] == [("GET", "/")]
+    assert list(result.spec["paths"].keys()) == ["/"]

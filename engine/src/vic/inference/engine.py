@@ -8,7 +8,7 @@ from ..adapters.embeddings.base import EmbeddingClient
 from ..adapters.llm.base import LLMClient
 from ..core.budget import Budget
 from ..crawler.models import CrawledDocument
-from .confidence import grade
+from .confidence import grade, is_substantiated
 from .detection import detect
 from .embedding_dedup import embedding_dedup
 from .merge import merge_candidates
@@ -39,6 +39,9 @@ class InferenceEngine:
 
         endpoints = merge_candidates(candidates)
         endpoints = await embedding_dedup(endpoints, self._embeddings)
+        # Drop endpoints seen only in prose — hallucinations the LLM invents from non-API pages
+        # (login forms, marketing copy). A real endpoint has a code sample / example / spec link.
+        endpoints = [e for e in endpoints if is_substantiated(e)]
         for endpoint in endpoints:
             endpoint.confidence = grade(endpoint)
 
