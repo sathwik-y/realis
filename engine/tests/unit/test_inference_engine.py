@@ -96,3 +96,32 @@ async def test_infer_normalizes_host_mistaken_for_path():
 
     assert [e.path for e in result.endpoints] == ["/"]
     assert "/" in result.spec["paths"]
+
+
+async def test_infer_prefers_code_sample_url_path_and_merges():
+    # The LLM guesses '/api' from the cURL's subdomain, but the URL's real path is '/'. The
+    # code-sample endpoint and a prose '/' endpoint must collapse to a single GET /.
+    def handler(system, prompt, schema, tier):
+        return {"endpoints": [
+            {"method": "GET", "path": "/api",
+             "parameters": [
+                 {"name": "name", "location": "query", "required": True, "type": "string"},
+                 {"name": "apikey", "location": "query", "required": False, "type": "string"},
+             ],
+             "evidence_type": "code_sample",
+             "source_quote": 'curl "https://api.agify.io?name=michael&apikey=YOUR_API_KEY"'},
+            {"method": "GET", "path": "/",
+             "parameters": [
+                 {"name": "name", "location": "query", "required": True, "type": "string"},
+             ],
+             "evidence_type": "prose", "source_quote": "pass a name to our API"},
+        ]}
+
+    docs = [_doc("http://d/p", "Agify", code=["curl 'https://api.agify.io?name=bob'"])]
+    engine = InferenceEngine(
+        llm=FakeLLMClient(handler=handler), embeddings=FakeEmbeddingClient(dim=64)
+    )
+    result = await engine.infer(vendor_name="Agify", documents=docs, budget=Budget(max_usd=10))
+
+    assert [e.path for e in result.endpoints] == ["/"]
+    assert list(result.spec["paths"].keys()) == ["/"]

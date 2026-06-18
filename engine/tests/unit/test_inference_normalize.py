@@ -1,7 +1,40 @@
 import pytest
 
-from vic.inference.models import DetectionResult, FieldCandidate, InferredEndpoint, ParamCandidate
-from vic.inference.normalize import build_openapi, normalize_endpoint_path
+from vic.inference.models import (
+    DetectionResult,
+    EvidenceItem,
+    FieldCandidate,
+    InferredEndpoint,
+    ParamCandidate,
+)
+from vic.inference.normalize import (
+    build_openapi,
+    normalize_endpoint_path,
+    path_from_code_sample,
+)
+
+
+def _code(quote: str) -> list[EvidenceItem]:
+    return [EvidenceItem("code_sample", "http://d", quote, 0.9)]
+
+
+def test_path_from_code_sample_uses_the_request_url_path():
+    host = "api.agify.io"
+    # The cURL URL has no path (just host + query); the path is '/', NOT the '/api' an LLM guesses
+    # from the subdomain.
+    assert path_from_code_sample(_code('curl "https://api.agify.io?name=x&apikey=Y"'), host) == "/"
+    assert (
+        path_from_code_sample(_code("curl https://api.agify.io/v1/people -H a"), host)
+        == "/v1/people"
+    )
+
+
+def test_path_from_code_sample_ignores_prose_unrelated_hosts_and_missing_host():
+    host = "api.agify.io"
+    assert path_from_code_sample([EvidenceItem("prose", "u", "GET the api", 0.5)], host) is None
+    assert path_from_code_sample(_code("curl https://other.example.com/x"), host) is None
+    assert path_from_code_sample(_code("curl https://api.agify.io/x"), None) is None
+    assert path_from_code_sample(_code("no url in here"), host) is None
 
 
 @pytest.mark.parametrize(

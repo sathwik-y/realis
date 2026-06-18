@@ -2,7 +2,33 @@
 
 from __future__ import annotations
 
-from .models import DetectionResult, FieldCandidate, InferredEndpoint
+import re
+from urllib.parse import urlparse
+
+from .models import DetectionResult, EvidenceItem, FieldCandidate, InferredEndpoint
+
+_URL_IN_SAMPLE = re.compile(r"""https?://[^\s"'`<>)\]]+""")
+
+
+def _same_host(a: str, b: str) -> bool:
+    a, b = a.lower(), b.lower()
+    return a == b or a.endswith("." + b) or b.endswith("." + a)
+
+
+def path_from_code_sample(evidence: list[EvidenceItem], host: str | None) -> str | None:
+    """The authoritative endpoint path is the path of the request URL shown in a code sample, not
+    the LLM's guess (which often mistakes a subdomain for a path — ``api.agify.io`` -> ``/api``).
+    Returns the path of the first code-sample URL on the API host, or None if there isn't one."""
+    if not host:
+        return None
+    for ev in evidence:
+        if ev.evidence_type != "code_sample":
+            continue
+        for raw in _URL_IN_SAMPLE.findall(ev.source_quote or ""):
+            parsed = urlparse(raw)
+            if parsed.netloc and _same_host(parsed.netloc, host):
+                return parsed.path or "/"
+    return None
 
 
 def normalize_endpoint_path(path: str, host: str | None) -> str:

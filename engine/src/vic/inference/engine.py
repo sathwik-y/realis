@@ -13,7 +13,7 @@ from .detection import detect
 from .embedding_dedup import embedding_dedup
 from .merge import merge_candidates
 from .models import InferenceResult
-from .normalize import build_openapi, normalize_endpoint_path
+from .normalize import build_openapi, normalize_endpoint_path, path_from_code_sample
 from .segmentation import segment_document
 
 
@@ -31,8 +31,10 @@ class InferenceEngine:
         candidates = []
         for doc in documents:
             for candidate in await segment_document(self._llm, doc, budget):
-                # The host belongs in `servers`; an LLM that put it in the path probes a 404.
-                candidate.path = normalize_endpoint_path(candidate.path, host)
+                # Prefer the path of the request URL in a code sample (ground truth) over the LLM's
+                # guess, then normalize — the host belongs in `servers`, not the path.
+                sample_path = path_from_code_sample(candidate.evidence, host)
+                candidate.path = normalize_endpoint_path(sample_path or candidate.path, host)
                 candidates.append(candidate)
 
         endpoints = merge_candidates(candidates)
