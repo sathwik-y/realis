@@ -10,6 +10,11 @@ import uuid
 from .models import ParamSet
 
 _PATH_PARAM = re.compile(r"\{([^}]+)\}")
+# Params we must not fabricate: a made-up credential just yields 401 noise. The real auth flow
+# (apply_auth) injects a credential the user actually supplied.
+_CREDENTIAL = re.compile(
+    r"(api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|^key$|^token$)", re.IGNORECASE
+)
 _DEFAULTS = {
     "string": "example",
     "integer": 1,
@@ -41,7 +46,7 @@ def synth_param_sets(endpoint, harvested: dict | None = None) -> list[ParamSet]:
 
     query: dict = {}
     for p in endpoint.parameters:
-        if p.location == "query" and p.required:
+        if p.location == "query" and p.required and not _CREDENTIAL.search(p.name):
             is_id = "id" in p.name.lower()
             query[p.name] = _id_value(p.name, harvested) if is_id else _typed(p.type)
         elif p.location == "path" and p.name not in path_params:

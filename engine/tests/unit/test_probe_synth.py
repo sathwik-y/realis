@@ -28,6 +28,20 @@ def test_required_body_field_filled():
     assert sets[0].body == {"email": "example"}
 
 
+def test_synth_omits_fabricated_credentials():
+    # We can't invent a real API key; a fabricated one just yields 401. Probe without it so the
+    # happy path tests the unauthenticated behaviour the docs describe.
+    params = [
+        ParamCandidate("name", "query", True, "string"),
+        ParamCandidate("apikey", "query", True, "string"),
+        ParamCandidate("access_token", "query", True, "string"),
+    ]
+    happy = synth_param_sets(ep("/", params=params))[0]
+    assert "name" in happy.query
+    assert "apikey" not in happy.query
+    assert "access_token" not in happy.query
+
+
 def test_edge_sets_for_string_query():
     sets = synth_param_sets(ep("/x", params=[ParamCandidate("q", "query", True, "string")]))
     labels = {s.label for s in sets}
