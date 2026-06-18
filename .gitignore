@@ -58,3 +58,7 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+
+# Stray local screenshots (not project assets)
+Screenshot*.jpg
+Screenshot*.png
