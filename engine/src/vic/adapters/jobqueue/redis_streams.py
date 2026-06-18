@@ -10,6 +10,7 @@ import json
 
 import redis.asyncio as aioredis
 from redis.exceptions import ResponseError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from .base import JobQueue, Message
 
@@ -33,13 +34,20 @@ class RedisStreamsJobQueue(JobQueue):
         return msg_id.decode() if isinstance(msg_id, bytes) else str(msg_id)
 
     async def consume(self, block_ms: int, count: int = 10) -> list[Message]:
-        resp = await self._r.xreadgroup(
-            self._group,
-            self._consumer,
-            {self._stream: ">"},
-            count=count,
-            block=block_ms,
-        )
+        try:
+            resp = await self._r.xreadgroup(
+                self._group,
+                self._consumer,
+                {self._stream: ">"},
+                count=count,
+                block=block_ms,
+            )
+        except RedisTimeoutError:
+            # redis-py 8 enforces a read ceiling: a blocking XREADGROUP that elapses
+            # with no new entries raises here instead of returning nil. That just means
+            # "no messages this poll" -- honor the JobQueue "empty list on timeout"
+            # contract so the worker doesn't treat every idle poll as a failure.
+            return []
         messages: list[Message] = []
         for _stream, entries in resp or []:
             for msg_id, fields in entries:
