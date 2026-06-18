@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 from ..adapters.embeddings.base import EmbeddingClient
 from ..adapters.llm.base import LLMClient
 from ..core.budget import Budget
@@ -11,7 +13,7 @@ from .detection import detect
 from .embedding_dedup import embedding_dedup
 from .merge import merge_candidates
 from .models import InferenceResult
-from .normalize import build_openapi
+from .normalize import build_openapi, normalize_endpoint_path
 from .segmentation import segment_document
 
 
@@ -23,15 +25,20 @@ class InferenceEngine:
     async def infer(
         self, *, vendor_name: str, documents: list[CrawledDocument], budget: Budget
     ) -> InferenceResult:
+        detection = detect(documents)
+        host = urlparse(detection.base_url).netloc if detection.base_url else None
+
         candidates = []
         for doc in documents:
-            candidates.extend(await segment_document(self._llm, doc, budget))
+            for candidate in await segment_document(self._llm, doc, budget):
+                # The host belongs in `servers`; an LLM that put it in the path probes a 404.
+                candidate.path = normalize_endpoint_path(candidate.path, host)
+                candidates.append(candidate)
 
         endpoints = merge_candidates(candidates)
         endpoints = await embedding_dedup(endpoints, self._embeddings)
         for endpoint in endpoints:
             endpoint.confidence = grade(endpoint)
 
-        detection = detect(documents)
         spec = build_openapi(vendor_name, endpoints, detection)
         return InferenceResult(spec=spec, endpoints=endpoints, detection=detection)

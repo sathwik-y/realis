@@ -10,8 +10,13 @@ from .schemas import SEGMENTATION_SCHEMA
 
 _SYSTEM = (
     "You are an API documentation analyst. Extract REST endpoints from the page precisely. "
-    "Only report endpoints supported by the text. Set evidence_type to 'code_sample' when a "
-    "code or cURL sample shows the call, otherwise 'prose'. Copy a short verbatim source_quote."
+    "Only report endpoints supported by the text. The 'path' is the URL path component ONLY: "
+    "it must start with '/' and must never contain the scheme or host (e.g. for "
+    "'https://api.agify.io?name=bob' the path is '/', not '/agify.io'). For an endpoint that is "
+    "the API root with only query parameters, use '/'. Put query-string parameters in "
+    "'parameters' with location 'query', never in the path. Set evidence_type to 'code_sample' "
+    "when a code or cURL sample shows the call, otherwise 'prose'. Copy a short verbatim "
+    "source_quote."
 )
 _MAX_TEXT = 6000
 _MAX_SAMPLES = 20

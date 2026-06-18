@@ -73,3 +73,26 @@ async def test_infer_produces_spec_with_evidence_and_conflicts():
     assert result.detection.base_url == "https://api.example.com"
     assert result.detection.auth_type == "BEARER"
     assert budget.spent_usd > 0  # charged for the LLM calls
+
+
+async def test_infer_normalizes_host_mistaken_for_path():
+    # The LLM emits the API domain as the path ('/agify.io'); detection finds the real host.
+    # The pipeline must collapse it to root so the probe hits the API instead of a 404.
+    def handler(system, prompt, schema, tier):
+        return {"endpoints": [{
+            "method": "GET", "path": "/agify.io", "summary": "Estimate age",
+            "parameters": [
+                {"name": "name", "location": "query", "required": True, "type": "string"}
+            ],
+            "response_fields": [{"name": "age", "type": "integer", "nullable": True}],
+            "evidence_type": "code_sample", "source_quote": "curl https://api.agify.io?name=bob",
+        }]}
+
+    docs = [_doc("http://d/p", "Agify", code=["curl 'https://api.agify.io?name=bob'"])]
+    engine = InferenceEngine(
+        llm=FakeLLMClient(handler=handler), embeddings=FakeEmbeddingClient(dim=64)
+    )
+    result = await engine.infer(vendor_name="Agify", documents=docs, budget=Budget(max_usd=10))
+
+    assert [e.path for e in result.endpoints] == ["/"]
+    assert "/" in result.spec["paths"]

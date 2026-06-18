@@ -5,6 +5,21 @@ from __future__ import annotations
 from .models import DetectionResult, FieldCandidate, InferredEndpoint
 
 
+def normalize_endpoint_path(path: str, host: str | None) -> str:
+    """Normalise an inferred endpoint path: guarantee a leading slash, and drop a leading
+    segment that is actually the API host. LLMs sometimes emit the domain as the path (e.g.
+    ``/agify.io`` for an API whose root endpoint is just ``/?name=``); the host belongs in
+    ``servers``, not the path, so a domain-shaped first segment matching the detected host
+    collapses to ``/``."""
+    segments = [s for s in ("/" + (path or "").strip().lstrip("/")).split("/") if s]
+    if segments and host:
+        first = segments[0].lower()
+        h = host.strip().lower().rstrip("/")
+        if "." in first and (h == first or h.endswith("." + first)):
+            segments = segments[1:]
+    return "/" + "/".join(segments) if segments else "/"
+
+
 def _response_schema(fields: list[FieldCandidate]) -> dict:
     props = {}
     for f in fields:
