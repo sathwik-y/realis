@@ -63,8 +63,15 @@ class S3BlobStore(BlobStore):
         self._client.delete_object(Bucket=self._bucket, Key=key)
 
     def presign_get(self, key: str, expires_s: int = 3600) -> str:
+        # Force a download with a sensible filename (the key's basename) — otherwise a proxied
+        # download saves as the route's last path segment ("download") with no extension.
+        filename = key.rsplit("/", 1)[-1]
         return self._presign_client.generate_presigned_url(
             "get_object",
-            Params={"Bucket": self._bucket, "Key": key},
+            Params={
+                "Bucket": self._bucket,
+                "Key": key,
+                "ResponseContentDisposition": f'attachment; filename="{filename}"',
+            },
             ExpiresIn=expires_s,
         )
