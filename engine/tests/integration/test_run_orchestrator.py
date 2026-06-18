@@ -139,3 +139,48 @@ async def test_orchestrator_persists_completed_run(pg_url, fake_vendor, blobstor
 
     assert blobstore.exists(f"artifacts/{run_id}/bundle.zip")
     await engine.dispose()
+
+
+async def test_orchestrator_rerun_upserts_endpoints(pg_url, fake_vendor, blobstore, monkeypatch):
+    # Endpoints are per-vendor entities keyed on vendor|method|path; a second run that re-infers the
+    # same endpoint must UPDATE it, not insert a duplicate (which violates the unique key and aborts
+    # the run). Re-running a vendor is the normal case, so this must just work.
+    engine = create_async_engine(pg_url)
+    sf = async_sessionmaker(engine, expire_on_commit=False)
+    user_id, vendor_id = uuid.uuid4(), uuid.uuid4()
+    async with sf() as s:
+        s.add(m.User(id=user_id, email="rerun@example.com", password_hash="x"))
+        s.add(m.Vendor(id=vendor_id, user_id=user_id, name="Acme", docs_url="http://docs",
+                       sandbox_base_url=fake_vendor, auth_type="UNKNOWN"))
+        await s.commit()
+
+    llm = FakeLLMClient(handler=_llm_handler)
+    pipeline = Pipeline(
+        llm=llm,
+        inference=InferenceEngine(llm=llm, embeddings=FakeEmbeddingClient(dim=64)),
+        verifier=Verifier(llm=llm), emitter=Emitter(), blobstore=blobstore,
+    )
+    orch = RunOrchestrator(session_factory=sf, blobstore=blobstore, pipeline=pipeline)
+
+    async def fake_crawl(vendor, rid):
+        return CrawlResult(documents=_docs(), pages_fetched=1)
+
+    monkeypatch.setattr(orch, "_crawl", fake_crawl)
+
+    run_ids = []
+    for _ in range(2):
+        rid = uuid.uuid4()
+        async with sf() as s:
+            s.add(m.Run(id=rid, vendor_id=vendor_id, status="PENDING_CONFIRM",
+                        max_usd=20, max_probes=50))
+            await s.commit()
+        await orch.execute(rid)
+        run_ids.append(rid)
+
+    async with sf() as s:
+        for rid in run_ids:
+            assert (await s.get(m.Run, rid)).status == "COMPLETED"
+        users = (await s.execute(select(m.Endpoint).where(
+            m.Endpoint.vendor_id == vendor_id, m.Endpoint.path == "/users"))).scalars().all()
+        assert len(users) == 1  # upserted across runs, not duplicated
+    await engine.dispose()

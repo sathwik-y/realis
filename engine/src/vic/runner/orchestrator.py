@@ -8,6 +8,8 @@ from __future__ import annotations
 import logging
 import pickle
 
+from sqlalchemy import select
+
 from ..adapters.blobstore.base import BlobStore
 from ..core.budget import Budget
 from ..core.clock import utcnow
@@ -158,15 +160,25 @@ class RunOrchestrator:
         endpoint_ids: dict[str, object] = {}
         for ep in result.inferred.endpoints:
             status = result.verification.endpoint_status.get(ep.key, {})
-            row = m.Endpoint(
-                vendor_id=vendor_id, method=ep.method, path=ep.path,
-                unique_key=f"{vendor_id}|{ep.method}|{ep.path}",
-                safety_class=result.probe_results.get(ep.key).safety_class
-                if ep.key in result.probe_results else None,
-                verified_confidence=status.get("confidence"),
-                status=status.get("status"), last_verified_at=utcnow(),
+            safety = (
+                result.probe_results.get(ep.key).safety_class
+                if ep.key in result.probe_results else None
             )
-            session.add(row)
+            unique_key = f"{vendor_id}|{ep.method}|{ep.path}"
+            # Endpoints persist per vendor across runs, so re-verify by upserting on the unique key
+            # rather than inserting (a duplicate key would abort the whole run).
+            row = (await session.execute(
+                select(m.Endpoint).where(m.Endpoint.unique_key == unique_key)
+            )).scalar_one_or_none()
+            if row is None:
+                row = m.Endpoint(
+                    vendor_id=vendor_id, method=ep.method, path=ep.path, unique_key=unique_key,
+                )
+                session.add(row)
+            row.safety_class = safety
+            row.verified_confidence = status.get("confidence")
+            row.status = status.get("status")
+            row.last_verified_at = utcnow()
             await session.flush()
             endpoint_ids[ep.key] = row.id
 
