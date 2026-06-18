@@ -131,6 +131,11 @@ async def test_orchestrator_persists_completed_run(pg_url, fake_vendor, blobstor
                 m.GeneratedArtifact.run_id == run_id))).scalars().all()
         types = {a.artifact_type for a in artifacts}
         assert {"PYTHON_SDK", "MCP_SERVER", "OPENAPI_SPEC", "ZIP_BUNDLE"} <= types
+        # Every artifact's s3_key must be a real, downloadable object (not a bare prefix),
+        # otherwise the presigned download 404s.
+        for a in artifacts:
+            assert a.s3_key.endswith(".zip"), a.s3_key
+            assert blobstore.exists(a.s3_key), a.s3_key
 
     assert blobstore.exists(f"artifacts/{run_id}/bundle.zip")
     await engine.dispose()

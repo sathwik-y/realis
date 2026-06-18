@@ -14,6 +14,7 @@ from ..core.clock import utcnow
 from ..crawler import CrawlConfig, CrawlService, PlaywrightBrowser, RobotsPolicy
 from ..crawler.models import DEFAULT_USER_AGENT
 from ..db import models as m
+from ..emit.bundler import zip_artifact
 from ..runner.pipeline import Pipeline, PipelineResult
 
 _log = logging.getLogger("vic.runner")
@@ -196,12 +197,13 @@ class RunOrchestrator:
             ))
 
         for artifact in result.emission.artifacts:
-            for relpath, content in artifact.files.items():
-                data = content if isinstance(content, bytes) else str(content).encode("utf-8")
-                self._blob.put(f"artifacts/{run_id}/{relpath}", data)
+            # Each artifact is a multi-file tree, so it gets its own zip to be downloadable —
+            # presigning a bare prefix key would 404.
+            key = f"artifacts/{run_id}/{artifact.type.lower()}.zip"
+            self._blob.put(key, zip_artifact(artifact), "application/zip")
             session.add(m.GeneratedArtifact(
                 run_id=run_id, artifact_type=artifact.type,
-                s3_key=f"artifacts/{run_id}/", version_tag="0.1.0",
+                s3_key=key, version_tag="0.1.0",
             ))
         self._blob.put(f"artifacts/{run_id}/bundle.zip", result.emission.zip_bytes,
                        "application/zip")
