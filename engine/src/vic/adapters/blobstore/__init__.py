@@ -11,6 +11,7 @@ def get_blobstore(settings: Settings | None = None) -> BlobStore:
         access_key=s.s3_access_key,
         secret_key=s.s3_secret_key,
         bucket=s.s3_bucket,
+        public_endpoint=s.s3_public_endpoint,
     )
 
 

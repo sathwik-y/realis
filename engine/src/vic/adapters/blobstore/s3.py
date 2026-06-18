@@ -18,15 +18,24 @@ class S3BlobStore(BlobStore):
         access_key: str,
         secret_key: str,
         bucket: str,
+        public_endpoint: str | None = None,
     ) -> None:
         self._bucket = bucket
-        self._client = boto3.client(
-            "s3",
-            endpoint_url=endpoint,
-            region_name=region,
-            aws_access_key_id=access_key,
-            aws_secret_access_key=secret_key,
-            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        cfg = Config(signature_version="s3v4", s3={"addressing_style": "path"})
+        common = {
+            "region_name": region,
+            "aws_access_key_id": access_key,
+            "aws_secret_access_key": secret_key,
+            "config": cfg,
+        }
+        self._client = boto3.client("s3", endpoint_url=endpoint, **common)
+        # Presigned URLs are handed to the browser, which can't resolve the internal docker host.
+        # The SigV4 signature covers the host, so we must sign against the externally reachable
+        # endpoint. Presigning is offline, so this client never has to actually connect there.
+        self._presign_client = (
+            self._client
+            if not public_endpoint or public_endpoint == endpoint
+            else boto3.client("s3", endpoint_url=public_endpoint, **common)
         )
 
     def ensure_bucket(self) -> None:
@@ -54,7 +63,7 @@ class S3BlobStore(BlobStore):
         self._client.delete_object(Bucket=self._bucket, Key=key)
 
     def presign_get(self, key: str, expires_s: int = 3600) -> str:
-        return self._client.generate_presigned_url(
+        return self._presign_client.generate_presigned_url(
             "get_object",
             Params={"Bucket": self._bucket, "Key": key},
             ExpiresIn=expires_s,
